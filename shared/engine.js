@@ -1,0 +1,1097 @@
+const scratch = document.createElement("div");
+function $(id) {
+  return document.getElementById(id) || scratch;
+}
+
+const COLUMN_COLORS = ["#4aa3ff", "#5fd38a", "#f2b84b", "#e5646a"];
+const cameraViews = [];
+
+function columnColor(column, alpha) {
+  const hex = COLUMN_COLORS[column - 1] || "#ffffff";
+  const red = parseInt(hex.slice(1, 3), 16);
+  const green = parseInt(hex.slice(3, 5), 16);
+  const blue = parseInt(hex.slice(5, 7), 16);
+  return "rgba(" + red + "," + green + "," + blue + "," + alpha + ")";
+}
+
+const builtin = /facetime|built-?in|내장|macbook|desk view|데스크/i;
+const storagePrefix = "camera-orientation:";
+const pointPrefix = "camera-points:";
+const platePrefix = "camera-plate:";
+const pressKey = "press-camera";
+let pressCameraId = localStorage.getItem(pressKey) || "";
+let aimedColumn = 0;
+let aimStamp = 0;
+const pressWatchers = [];
+const aimWatchers = [];
+const handEdges = [
+  [0, 1], [1, 2], [2, 3], [3, 4],
+  [0, 5], [5, 6], [6, 7], [7, 8],
+  [5, 9], [9, 10], [10, 11], [11, 12],
+  [9, 13], [13, 14], [14, 15], [15, 16],
+  [13, 17], [17, 18], [18, 19], [19, 20],
+  [0, 17]
+];
+let pressReady = false;
+let aimReady = false;
+let pressBusy = false;
+let aimBusy = false;
+let aimCursor = 0;
+const handHandlers = new Map();
+const aimReports = new Map();
+const cvPending = new Map();
+let cvRequest = 0;
+let cvReady = false;
+const cvWorker = new Worker("/opencv-worker.js?v=15");
+const pressWorker = new Worker("/hand-worker.js?v=22");
+const aimWorker = new Worker("/hand-worker.js?v=22");
+
+function askCv(message) {
+  const request = ++cvRequest;
+  return new Promise((resolve) => {
+    cvPending.set(request, resolve);
+    cvWorker.postMessage(Object.assign({ request: request }, message));
+  });
+}
+
+cvWorker.onmessage = (event) => {
+  const data = event.data;
+  if (data.type === "ready") {
+    cvReady = true;
+    return;
+  }
+  const resolve = cvPending.get(data.request);
+  if (!resolve) return;
+  cvPending.delete(data.request);
+  resolve(data);
+};
+cvWorker.onerror = () => {
+  $("status").textContent = "OpenCV를 준비하지 못했습니다.";
+};
+
+function refreshHandStatus() {
+  const status = $("hand-status");
+  if (pressReady && aimReady) status.textContent = "손 인식 준비됨";
+  else if (!pressReady && !aimReady) status.textContent = "손 인식 불러오는 중";
+}
+
+function bindHandWorker(worker, kind) {
+  worker.onmessage = (event) => {
+    const data = event.data;
+    if (data.type === "ready") {
+      if (kind === "press") pressReady = true;
+      else aimReady = true;
+      refreshHandStatus();
+      if (kind === "press") pumpPress();
+      else pumpAim();
+      return;
+    }
+    if (data.type === "error") {
+      if (kind === "press") pressReady = false;
+      else aimReady = false;
+      $("hand-status").textContent = "손 인식을 불러오지 못했습니다. " + (data.message || "");
+      return;
+    }
+    if (kind === "press") pressBusy = false;
+    else aimBusy = false;
+    const handle = handHandlers.get(data.id);
+    if (handle) handle(data.landmarks);
+    if (kind === "press") pumpPress();
+    else pumpAim();
+  };
+  worker.onerror = () => {
+    if (kind === "press") {
+      pressReady = false;
+      pressBusy = false;
+    } else {
+      aimReady = false;
+      aimBusy = false;
+    }
+    $("hand-status").textContent = "손 인식을 불러오지 못했습니다.";
+  };
+}
+
+bindHandWorker(pressWorker, "press");
+bindHandWorker(aimWorker, "aim");
+
+function voteAim(now) {
+  const counts = [0, 0, 0, 0, 0];
+  let fresh = 0;
+  let newest = null;
+  aimReports.forEach((report) => {
+    if (now - report.t > 600) return;
+    if (report.column < 1 || report.column > 4) return;
+    counts[report.column] += 1;
+    fresh += 1;
+    if (!newest || report.t > newest.t) newest = report;
+  });
+  let best = 0;
+  let bestCount = 0;
+  for (let column = 1; column <= 4; column += 1) {
+    if (counts[column] > bestCount) {
+      best = column;
+      bestCount = counts[column];
+    }
+  }
+  if (bestCount >= 2) return best;
+  if (fresh === 1 && newest) return newest.column;
+  if (fresh > 1 && aimedColumn && counts[aimedColumn] > 0) return aimedColumn;
+  if (newest) return newest.column;
+  return 0;
+}
+
+function noteAim(deviceId, column) {
+  aimReports.set(deviceId, { column: column, t: performance.now() });
+  const voted = voteAim(performance.now());
+  if (!voted) return;
+  aimStamp = performance.now();
+  setAim(voted);
+}
+
+function reportAim(column) {
+  if (!column) return;
+  aimStamp = performance.now();
+  setAim(column);
+}
+
+const handSlots = [];
+
+function pumpPress() {
+  if (!pressReady || pressBusy) return;
+  const slot = handSlots.find((item) => item.isPress());
+  if (!slot || performance.now() - slot.last < 25) return;
+  if (slot.frameGen === slot.sentGen) return;
+  pressBusy = true;
+  if (!slot.capture(pressWorker, 320)) pressBusy = false;
+}
+
+function pumpAim() {
+  if (!aimReady || aimBusy) return;
+  const now = performance.now();
+  const ready = handSlots.filter((item) => !item.isPress() && now - item.last > 50 && item.frameGen !== item.sentGen);
+  if (ready.length === 0) return;
+  aimCursor += 1;
+  let pool = ready;
+  if (aimCursor % 3 !== 0) {
+    const live = ready.filter((item) => item.sawHand && now - item.sawAt < 800);
+    if (live.length) pool = live;
+  }
+  const slot = pool.reduce((best, item) => item.last < best.last ? item : best);
+  aimBusy = true;
+  if (!slot.capture(aimWorker, 256)) aimBusy = false;
+}
+
+setInterval(() => {
+  if (!aimedColumn || performance.now() - aimStamp < 2500) return;
+  aimedColumn = 0;
+  aimWatchers.forEach((update) => update());
+}, 200);
+
+const diag = { press: "", pressAt: 0, detects: 0, detectAt: 0 };
+
+function explainInput() {
+  const element = $("input-why");
+  const now = performance.now();
+  const parts = [];
+  const overhead = handSlots.filter((item) => !item.isPress());
+  const pressSlot = handSlots.find((item) => item.isPress());
+  parts.push("카메라 " + handSlots.length + "대");
+  if (!pressSlot) {
+    parts.push("눌림 감지 카메라 없음");
+  } else {
+    parts.push("눌림판 " + pressSlot.info().plate + "/4");
+  }
+  const ready = overhead.filter((item) => item.info().ready).length;
+  parts.push("위쪽 칸 설정 " + ready + "/" + overhead.length);
+  let fresh = 0;
+  aimReports.forEach((report) => {
+    if (now - report.t < 600 && report.column) fresh += 1;
+  });
+  parts.push("최근 칸 표 " + fresh);
+  parts.push("손 인식 " + (pressReady ? "눌림 켜짐" : "눌림 꺼짐") + ", " + (aimReady ? "위쪽 켜짐" : "위쪽 꺼짐"));
+  if (pressSlot) {
+    const age = diag.pressAt ? Math.round(now - diag.pressAt) : -1;
+    parts.push(age < 0 ? "눌림 카메라 판정 없음" : "눌림 판정 " + age + "ms 전: " + diag.press);
+  }
+  element.textContent = parts.join(" / ");
+}
+
+setInterval(explainInput, 250);
+
+function drawSkeleton(canvas, landmarks) {
+  const context = canvas.getContext("2d");
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  if (!landmarks) return;
+  const xOf = (point) => point.x * canvas.width;
+  const yOf = (point) => point.y * canvas.height;
+  context.lineJoin = "round";
+  context.lineCap = "round";
+  context.beginPath();
+  handEdges.forEach(([start, end]) => {
+    context.moveTo(xOf(landmarks[start]), yOf(landmarks[start]));
+    context.lineTo(xOf(landmarks[end]), yOf(landmarks[end]));
+  });
+  context.lineWidth = Math.max(4, canvas.width / 140);
+  context.strokeStyle = "#000000";
+  context.stroke();
+  context.lineWidth = Math.max(2, canvas.width / 220);
+  context.strokeStyle = "#ffffff";
+  context.stroke();
+  context.fillStyle = "#ffffff";
+  landmarks.forEach((point) => {
+    context.beginPath();
+    context.arc(xOf(point), yOf(point), Math.max(3, canvas.width / 150), 0, Math.PI * 2);
+    context.fill();
+  });
+}
+
+function queryColumn(id, x, y) {
+  if (!cvReady) return Promise.resolve(0);
+  return askCv({ type: "column", id: id, x: x, y: y }).then((result) => result.column || 0);
+}
+
+function keyName(column) {
+  return column === 4 ? "지우기" : column + "번";
+}
+
+function emitTestInput(column) {
+  if (!column) return;
+  if (typeof window.onKeyInput === "function" && window.onKeyInput(column)) return;
+  const log = $("input-log");
+  const last = $("input-last");
+  const digit = $("input-digit");
+  if (column === 4) {
+    log.textContent = log.textContent.slice(0, -1);
+    const shown = log.textContent.slice(-1);
+    last.textContent = shown ? "지우기" : "입력 대기";
+    digit.textContent = shown;
+    return;
+  }
+  log.textContent += String(column);
+  last.textContent = "입력 " + column;
+  digit.textContent = String(column);
+}
+
+function setAim(column) {
+  if (!column || column === aimedColumn) return;
+  aimedColumn = column;
+  aimWatchers.forEach((update) => update());
+}
+
+function loadOrientation(deviceId) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(storagePrefix + deviceId) || "null");
+    if (!saved || typeof saved !== "object") {
+      return { quarter: 0, flipX: false, flipY: false };
+    }
+    const quarter = Number(saved.quarter);
+    return {
+      quarter: Number.isInteger(quarter) ? ((quarter % 4) + 4) % 4 : 0,
+      flipX: Boolean(saved.flipX),
+      flipY: Boolean(saved.flipY)
+    };
+  } catch (error) {
+    return { quarter: 0, flipX: false, flipY: false };
+  }
+}
+
+function saveOrientation(deviceId, state) {
+  localStorage.setItem(storagePrefix + deviceId, JSON.stringify(state));
+}
+
+function orientationText(state) {
+  const parts = ["입력 회전 " + state.quarter * 90 + "도"];
+  if (state.flipX) parts.push("좌우 반전");
+  if (state.flipY) parts.push("상하 반전");
+  return parts.join(", ");
+}
+
+function loadPoints(deviceId) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(pointPrefix + deviceId) || "null");
+    if (!Array.isArray(saved)) return [];
+    return saved.filter((point) => point && Number.isFinite(Number(point.x)) && Number.isFinite(Number(point.y))).slice(0, 4).map((point) => ({
+      x: Number(point.x),
+      y: Number(point.y)
+    }));
+  } catch (error) {
+    return [];
+  }
+}
+
+function savePoints(deviceId, points) {
+  localStorage.setItem(pointPrefix + deviceId, JSON.stringify(points));
+}
+
+function loadPlate(deviceId) {
+  try {
+    const saved = JSON.parse(localStorage.getItem(platePrefix + deviceId) || "null");
+    if (!Array.isArray(saved)) return [];
+    return saved.filter((point) => point && Number.isFinite(Number(point.x)) && Number.isFinite(Number(point.y))).slice(0, 4).map((point) => ({
+      x: Number(point.x),
+      y: Number(point.y)
+    }));
+  } catch (error) {
+    return [];
+  }
+}
+
+function savePlate(deviceId, plate) {
+  localStorage.setItem(platePrefix + deviceId, JSON.stringify(plate));
+}
+
+function selectPressCamera(deviceId) {
+  pressCameraId = pressCameraId === deviceId ? "" : deviceId;
+  if (pressCameraId) localStorage.setItem(pressKey, pressCameraId);
+  else localStorage.removeItem(pressKey);
+  pressWatchers.forEach((update) => update());
+}
+
+function solveLinear(matrix, values) {
+  const size = values.length;
+  const rows = matrix.map((row, index) => row.concat(values[index]));
+  for (let column = 0; column < size; column += 1) {
+    let pivot = column;
+    for (let row = column + 1; row < size; row += 1) {
+      if (Math.abs(rows[row][column]) > Math.abs(rows[pivot][column])) pivot = row;
+    }
+    const swap = rows[column];
+    rows[column] = rows[pivot];
+    rows[pivot] = swap;
+    const scale = rows[column][column];
+    if (Math.abs(scale) < 1e-10) return null;
+    for (let col = column; col <= size; col += 1) rows[column][col] /= scale;
+    for (let row = 0; row < size; row += 1) {
+      if (row === column) continue;
+      const factor = rows[row][column];
+      for (let col = column; col <= size; col += 1) rows[row][col] -= factor * rows[column][col];
+    }
+  }
+  return rows.map((row) => row[size]);
+}
+
+function homography(from, to) {
+  const matrix = [];
+  const values = [];
+  for (let index = 0; index < 4; index += 1) {
+    const x = from[index].x;
+    const y = from[index].y;
+    const u = to[index].x;
+    const v = to[index].y;
+    matrix.push([x, y, 1, 0, 0, 0, -u * x, -u * y]);
+    values.push(u);
+    matrix.push([0, 0, 0, x, y, 1, -v * x, -v * y]);
+    values.push(v);
+  }
+  return solveLinear(matrix, values);
+}
+
+function applyHomography(coeff, x, y) {
+  const w = coeff[6] * x + coeff[7] * y + 1;
+  return {
+    x: (coeff[0] * x + coeff[1] * y + coeff[2]) / w,
+    y: (coeff[3] * x + coeff[4] * y + coeff[5]) / w
+  };
+}
+
+function columnsFromPoints(points) {
+  const unit = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+  const coeff = homography(unit, points);
+  if (!coeff) return null;
+  const columns = [];
+  for (let index = 0; index < 4; index += 1) {
+    const start = index / 4;
+    const end = (index + 1) / 4;
+    const map = (u, v) => applyHomography(coeff, u, v);
+    columns.push({
+      corners: [map(start, 0), map(end, 0), map(end, 1), map(start, 1)],
+      label: map((start + end) / 2, 0.5)
+    });
+  }
+  return columns;
+}
+
+function pointInPolygon(point, corners) {
+  let inside = false;
+  for (let index = 0, previous = corners.length - 1; index < corners.length; previous = index, index += 1) {
+    const current = corners[index];
+    const before = corners[previous];
+    const crosses = (current.y > point.y) !== (before.y > point.y);
+    const x = ((before.x - current.x) * (point.y - current.y)) / ((before.y - current.y) || 1e-9) + current.x;
+    if (crosses && point.x < x) inside = !inside;
+  }
+  return inside;
+}
+
+function edgeY(start, end, x) {
+  const span = end.x - start.x;
+  if (Math.abs(span) < 1e-6) return (start.y + end.y) / 2;
+  return start.y + (end.y - start.y) * ((x - start.x) / span);
+}
+
+function plateDepth(plate, tip) {
+  const top = edgeY(plate[0], plate[1], tip.x);
+  const bottom = edgeY(plate[3], plate[2], tip.x);
+  const height = Math.max(0.03, bottom - top);
+  return (tip.y - top) / height;
+}
+
+function columnInRegions(regions, x, y) {
+  if (!regions) return 0;
+  for (let index = 0; index < regions.length; index += 1) {
+    if (pointInPolygon({ x: x, y: y }, regions[index].corners)) return index + 1;
+  }
+  return 0;
+}
+
+function drawPointOverlay(canvas, points, regions, activeColumn) {
+  const context = canvas.getContext("2d");
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  if (!points.length) return;
+  const scaleX = (value) => value * canvas.width;
+  const scaleY = (value) => value * canvas.height;
+  context.lineWidth = Math.max(1, canvas.width / 500);
+  context.font = Math.max(14, Math.round(canvas.height / 18)) + "px sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.strokeStyle = "rgba(255,255,255,0.95)";
+
+  if (points.length === 4 && regions) {
+    regions.forEach((region, index) => {
+      context.beginPath();
+      region.corners.forEach((corner, cornerIndex) => {
+        const x = scaleX(corner.x);
+        const y = scaleY(corner.y);
+        if (cornerIndex === 0) context.moveTo(x, y);
+        else context.lineTo(x, y);
+      });
+      context.closePath();
+      const active = activeColumn === index + 1;
+      context.fillStyle = columnColor(index + 1, active ? 0.45 : 0.18);
+      context.fill();
+      context.save();
+      context.strokeStyle = columnColor(index + 1, 1);
+      context.lineWidth = Math.max(2, canvas.width / 300);
+      context.stroke();
+      const label = index === 3 ? "지우기" : String(index + 1);
+      context.lineWidth = Math.max(3, canvas.width / 200);
+      context.strokeStyle = "rgba(0,0,0,0.75)";
+      context.strokeText(label, scaleX(region.label.x), scaleY(region.label.y));
+      context.fillStyle = columnColor(index + 1, 1);
+      context.fillText(label, scaleX(region.label.x), scaleY(region.label.y));
+      context.restore();
+    });
+  }
+
+  context.beginPath();
+  points.forEach((point, index) => {
+    const x = scaleX(point.x);
+    const y = scaleY(point.y);
+    if (index === 0) context.moveTo(x, y);
+    else context.lineTo(x, y);
+  });
+  if (points.length === 4) context.closePath();
+  context.stroke();
+
+  const radius = Math.max(8, canvas.width / 80);
+  points.forEach((point, index) => {
+    const x = scaleX(point.x);
+    const y = scaleY(point.y);
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fillStyle = "#111111";
+    context.fill();
+    context.stroke();
+    context.fillStyle = "#ffffff";
+    context.fillText(String(index + 1), x, y);
+  });
+}
+
+function drawPlateOverlay(canvas, plate) {
+  const context = canvas.getContext("2d");
+  context.clearRect(0, 0, canvas.width, canvas.height);
+  if (!plate.length) return;
+  const scaleX = (value) => value * canvas.width;
+  const scaleY = (value) => value * canvas.height;
+  context.lineWidth = Math.max(1, canvas.width / 500);
+  context.font = Math.max(14, Math.round(canvas.height / 18)) + "px sans-serif";
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  context.strokeStyle = "rgba(255,255,255,0.95)";
+  context.beginPath();
+  plate.forEach((point, index) => {
+    const x = scaleX(point.x);
+    const y = scaleY(point.y);
+    if (index === 0) context.moveTo(x, y);
+    else context.lineTo(x, y);
+  });
+  if (plate.length === 4) context.closePath();
+  context.stroke();
+  if (plate.length === 4) {
+    context.fillStyle = "rgba(255,255,255,0.16)";
+    context.fill();
+  }
+  const radius = Math.max(8, canvas.width / 80);
+  plate.forEach((point, index) => {
+    const x = scaleX(point.x);
+    const y = scaleY(point.y);
+    context.beginPath();
+    context.arc(x, y, radius, 0, Math.PI * 2);
+    context.fillStyle = "#111111";
+    context.fill();
+    context.stroke();
+    context.fillStyle = "#ffffff";
+    context.fillText(String(index + 1), x, y);
+  });
+}
+
+function sourceSize(source) {
+  const width = source.displayWidth || source.videoWidth || source.width || 0;
+  const height = source.displayHeight || source.videoHeight || source.height || 0;
+  return { width: width, height: height };
+}
+
+function drawCorrectedFrame(source, canvas, state) {
+  const size = sourceSize(source);
+  if (!size.width || !size.height) return false;
+  const sideways = state.quarter % 2 === 1;
+  const width = sideways ? size.height : size.width;
+  const height = sideways ? size.width : size.height;
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  const context = canvas.getContext("2d", { alpha: false });
+  context.setTransform(1, 0, 0, 1, 0, 0);
+  context.clearRect(0, 0, width, height);
+  context.translate(width / 2, height / 2);
+  context.scale(state.flipX ? -1 : 1, state.flipY ? -1 : 1);
+  context.rotate((state.quarter * Math.PI) / 2);
+  context.drawImage(source, -size.width / 2, -size.height / 2, size.width, size.height);
+  return true;
+}
+
+function attachOrientation(figure, stream, deviceId, registerStop) {
+  const state = loadOrientation(deviceId);
+  const track = stream.getVideoTracks()[0];
+  const view = document.createElement("div");
+  const preview = document.createElement("canvas");
+  const overlay = document.createElement("canvas");
+  const skeleton = document.createElement("canvas");
+  const sample = document.createElement("canvas");
+  const readout = document.createElement("p");
+  const controls = document.createElement("div");
+  const viewEntry = {
+    deviceId: deviceId,
+    preview: preview,
+    overlay: overlay,
+    skeleton: skeleton,
+    isPress() {
+      return pressCameraId === deviceId;
+    },
+    get name() {
+      const caption = figure.querySelector("figcaption");
+      return caption ? caption.textContent : deviceId;
+    }
+  };
+  cameraViews.push(viewEntry);
+  let correctedStream = null;
+  let streamWidth = 0;
+  let streamHeight = 0;
+  let running = true;
+  let reader = null;
+  let gotFrame = false;
+  let points = loadPoints(deviceId);
+  let platePoints = loadPlate(deviceId);
+  let regions = null;
+  let buildToken = 0;
+  let columnToken = 0;
+  let activeColumn = 0;
+  let detectBusy = false;
+  let lastDetect = 0;
+  let handLandmarks = null;
+  let pressPrev = null;
+  let pressSeen = 0;
+  let pressDown = false;
+  let laidWidth = 0;
+  let laidHeight = 0;
+
+  view.className = "view";
+  preview.className = "preview";
+  overlay.className = "overlay";
+  skeleton.className = "skeleton";
+  readout.className = "readout";
+  controls.className = "controls";
+  readout.textContent = "프레임 대기";
+  view.append(preview, overlay, skeleton);
+  figure.append(view, readout, controls);
+
+  function rebuildMapper() {
+    if (points.length !== 4) {
+      regions = null;
+      return;
+    }
+    regions = columnsFromPoints(points);
+    const token = ++buildToken;
+    const send = () => {
+      if (!running || token !== buildToken || !cvReady) return;
+      askCv({ type: "build", id: deviceId, points: points }).then((result) => {
+        if (!running || token !== buildToken) return;
+        if (result.type === "built") regions = result.columns;
+        else readout.textContent = "네 점으로 영역을 만들 수 없습니다.";
+        placeOverlay();
+        updateReadout();
+      });
+    };
+    if (cvReady) send();
+    else cvWorker.addEventListener("message", function wait(event) {
+      if (event.data.type !== "ready") return;
+      cvWorker.removeEventListener("message", wait);
+      send();
+    });
+  }
+
+  function syncStream() {
+    if (!preview.width || !preview.height) return;
+    const sameSize = correctedStream && preview.width === streamWidth && preview.height === streamHeight;
+    if (!sameSize) {
+      if (correctedStream) correctedStream.getTracks().forEach((item) => item.stop());
+      correctedStream = preview.captureStream(0);
+      streamWidth = preview.width;
+      streamHeight = preview.height;
+      figure.correctedStream = correctedStream;
+    }
+    const output = correctedStream.getVideoTracks()[0];
+    if (output && output.requestFrame) output.requestFrame();
+  }
+
+  function updateReadout() {
+    const selected = pressCameraId === deviceId;
+    figure.classList.toggle("press", selected);
+    if (selected) {
+      if (platePoints.length < 4) {
+        readout.textContent = orientationText(state) + ", 눌림판 " + platePoints.length + "/4";
+        return;
+      }
+      readout.textContent = orientationText(state) + ", " + (pressDown ? "눌림" : "공중") + (aimedColumn ? ", " + keyName(aimedColumn) : "");
+      return;
+    }
+    const parts = [orientationText(state)];
+    if (points.length < 4) parts.push("점 " + points.length + "/4");
+    else if (!regions) parts.push("영역 계산 중");
+    else if (activeColumn) parts.push(keyName(activeColumn));
+    else parts.push("영역 밖");
+    readout.textContent = parts.join(", ");
+  }
+
+  function placeOverlay() {
+    const bounds = preview.getBoundingClientRect();
+    const viewBounds = view.getBoundingClientRect();
+    if (bounds.width < 2 || bounds.height < 2) return;
+    overlay.style.left = (bounds.left - viewBounds.left) + "px";
+    overlay.style.top = (bounds.top - viewBounds.top) + "px";
+    const ratio = window.devicePixelRatio || 1;
+    const width = Math.max(1, Math.round(bounds.width * ratio));
+    const height = Math.max(1, Math.round(bounds.height * ratio));
+    [overlay, skeleton].forEach((layer) => {
+      layer.style.left = overlay.style.left;
+      layer.style.top = overlay.style.top;
+      layer.style.width = bounds.width + "px";
+      layer.style.height = bounds.height + "px";
+      if (layer.width !== width || layer.height !== height) {
+        layer.width = width;
+        layer.height = height;
+      }
+    });
+    const selected = pressCameraId === deviceId;
+    overlay.style.pointerEvents = "auto";
+    if (selected) drawPlateOverlay(overlay, platePoints);
+    else drawPointOverlay(overlay, points, regions, activeColumn);
+    drawSkeleton(skeleton, handLandmarks);
+  }
+
+  function pointerRatio(event) {
+    const bounds = overlay.getBoundingClientRect();
+    const x = bounds.width ? (event.clientX - bounds.left) / bounds.width : 0;
+    const y = bounds.height ? (event.clientY - bounds.top) / bounds.height : 0;
+    return {
+      x: Math.min(1, Math.max(0, x)),
+      y: Math.min(1, Math.max(0, y))
+    };
+  }
+
+  function applyFinger(landmarks) {
+    if (!running) return;
+    handLandmarks = landmarks;
+    if (pressCameraId === deviceId) {
+      diag.pressAt = performance.now();
+      if (!landmarks || platePoints.length < 4) {
+        diag.press = !landmarks ? "손이 안 보임" : "눌림판 점이 " + platePoints.length + "/4";
+        if (pressDown && performance.now() - pressSeen > 400) pressDown = false;
+      } else {
+        const tip = landmarks[8];
+        const depth = plateDepth(platePoints, tip);
+        const inside = pointInPolygon(tip, platePoints);
+        const dy = pressPrev ? tip.y - pressPrev.y : 0;
+        const dropping = dy > 0.008 && dy < 0.25;
+        pressSeen = performance.now();
+        diag.press = (inside ? "판 안" : "판 밖") + ", 깊이 " + depth.toFixed(2) + ", 아래 이동 " + dy.toFixed(3) + (pressDown ? ", 눌림 유지" : "");
+        if (!pressDown && inside && depth > 0.12 && dropping) {
+          pressDown = true;
+          const column = voteAim(pressSeen) || aimedColumn;
+          if (column) {
+            emitTestInput(column);
+            diag.press += ", 입력 " + keyName(column);
+          } else {
+            $("input-last").textContent = "위치 없음";
+            diag.press += ", 위쪽 카메라가 칸을 못 잡음";
+          }
+        } else if (pressDown && (!inside || depth < 0.02)) {
+          pressDown = false;
+        }
+        pressPrev = { x: tip.x, y: tip.y };
+      }
+      placeOverlay();
+      updateReadout();
+      return;
+    }
+    if (!landmarks || points.length !== 4 || !regions) {
+      if (!landmarks) {
+        activeColumn = 0;
+      }
+      placeOverlay();
+      updateReadout();
+      return;
+    }
+    const tip = landmarks[8];
+    activeColumn = columnInRegions(regions, tip.x, tip.y);
+    handSlot.sawHand = activeColumn > 0;
+    if (activeColumn) handSlot.sawAt = performance.now();
+    noteAim(deviceId, activeColumn);
+    placeOverlay();
+    updateReadout();
+  }
+
+  const handSlot = {
+    last: 0,
+    frameGen: 0,
+    sentGen: 0,
+    sawHand: false,
+    sawAt: 0,
+    isPress() {
+      return pressCameraId === deviceId;
+    },
+    info() {
+      return { plate: platePoints.length, ready: points.length === 4 && Boolean(regions) };
+    },
+    capture(worker, targetWidth) {
+      if (!preview.width || !preview.height) return false;
+      if (handSlot.frameGen === handSlot.sentGen) return false;
+      handSlot.sentGen = handSlot.frameGen;
+      handSlot.last = performance.now();
+      const targetHeight = Math.max(1, Math.round(preview.height * targetWidth / preview.width));
+      if (sample.width !== targetWidth || sample.height !== targetHeight) {
+        sample.width = targetWidth;
+        sample.height = targetHeight;
+      }
+      sample.getContext("2d").drawImage(preview, 0, 0, targetWidth, targetHeight);
+      const pressShot = handSlot.isPress();
+      createImageBitmap(sample).then((bitmap) => {
+        handHandlers.set(deviceId, applyFinger);
+        worker.postMessage({
+          type: "detect",
+          id: deviceId,
+          bitmap: bitmap,
+          timestamp: performance.now()
+        }, [bitmap]);
+      }).catch(() => {
+        if (pressShot) {
+          pressBusy = false;
+          pumpPress();
+        } else {
+          aimBusy = false;
+          pumpAim();
+        }
+      });
+      return true;
+    }
+  };
+  handSlots.push(handSlot);
+
+  function paint(source) {
+    if (!running) return;
+    if (!drawCorrectedFrame(source, preview, state)) return;
+    gotFrame = true;
+    handSlot.frameGen += 1;
+    syncStream();
+    if (preview.width !== laidWidth || preview.height !== laidHeight) {
+      laidWidth = preview.width;
+      laidHeight = preview.height;
+      placeOverlay();
+    }
+    if (pressCameraId === deviceId) pumpPress();
+    else pumpAim();
+  }
+
+  overlay.addEventListener("pointerdown", (event) => {
+    const current = pointerRatio(event);
+    if (pressCameraId === deviceId) {
+      if (platePoints.length >= 4) return;
+      platePoints.push(current);
+      savePlate(deviceId, platePoints);
+      placeOverlay();
+      updateReadout();
+      return;
+    }
+    if (points.length < 4) {
+      points.push(current);
+      savePoints(deviceId, points);
+      rebuildMapper();
+      placeOverlay();
+      updateReadout();
+      return;
+    }
+    const column = columnInRegions(regions, current.x, current.y);
+    if (!column) return;
+    activeColumn = column;
+    reportAim(column);
+    placeOverlay();
+    updateReadout();
+  });
+  overlay.addEventListener("pointermove", (event) => {
+    if (pressCameraId === deviceId || points.length !== 4 || !regions) return;
+    const current = pointerRatio(event);
+    activeColumn = columnInRegions(regions, current.x, current.y);
+    reportAim(activeColumn);
+    placeOverlay();
+    updateReadout();
+  });
+  overlay.addEventListener("pointerleave", () => {
+    activeColumn = 0;
+    placeOverlay();
+    updateReadout();
+  });
+
+  async function readTrack() {
+    const processor = new MediaStreamTrackProcessor({ track: track });
+    reader = processor.readable.getReader();
+    while (running) {
+      const result = await reader.read();
+      if (result.done) break;
+      try {
+        paint(result.value);
+      } finally {
+        result.value.close();
+      }
+    }
+  }
+
+  function readVideo() {
+    const video = document.createElement("video");
+    video.className = "live";
+    video.autoplay = true;
+    video.muted = true;
+    video.playsInline = true;
+    video.srcObject = stream;
+    view.append(video);
+    video.play().catch(() => {});
+    const loop = () => {
+      if (!running) return;
+      paint(video);
+      requestAnimationFrame(loop);
+    };
+    requestAnimationFrame(loop);
+  }
+
+  function commit() {
+    saveOrientation(deviceId, state);
+    updateReadout();
+    flipXButton.setAttribute("aria-pressed", String(state.flipX));
+    flipYButton.setAttribute("aria-pressed", String(state.flipY));
+  }
+
+  const turnLeft = document.createElement("button");
+  const turnRight = document.createElement("button");
+  const flipXButton = document.createElement("button");
+  const flipYButton = document.createElement("button");
+  const resetButton = document.createElement("button");
+  const clearButton = document.createElement("button");
+  const pressButton = document.createElement("button");
+  turnLeft.type = "button";
+  turnRight.type = "button";
+  flipXButton.type = "button";
+  flipYButton.type = "button";
+  resetButton.type = "button";
+  clearButton.type = "button";
+  pressButton.type = "button";
+  turnLeft.textContent = "왼쪽 90도";
+  turnRight.textContent = "오른쪽 90도";
+  flipXButton.textContent = "좌우 반전";
+  flipYButton.textContent = "상하 반전";
+  resetButton.textContent = "초기화";
+  clearButton.textContent = pressCameraId === deviceId ? "눌림판 지우기" : "점 지우기";
+  pressButton.textContent = "눌림 감지";
+  flipXButton.setAttribute("aria-pressed", String(state.flipX));
+  flipYButton.setAttribute("aria-pressed", String(state.flipY));
+  pressButton.setAttribute("aria-pressed", String(pressCameraId === deviceId));
+  turnLeft.addEventListener("click", () => {
+    state.quarter = (state.quarter + 3) % 4;
+    commit();
+  });
+  turnRight.addEventListener("click", () => {
+    state.quarter = (state.quarter + 1) % 4;
+    commit();
+  });
+  flipXButton.addEventListener("click", () => {
+    state.flipX = !state.flipX;
+    commit();
+  });
+  flipYButton.addEventListener("click", () => {
+    state.flipY = !state.flipY;
+    commit();
+  });
+  resetButton.addEventListener("click", () => {
+    state.quarter = 0;
+    state.flipX = false;
+    state.flipY = false;
+    commit();
+  });
+  clearButton.addEventListener("click", () => {
+    if (pressCameraId === deviceId) {
+      platePoints = [];
+      pressPrev = null;
+      pressDown = false;
+      savePlate(deviceId, platePoints);
+    } else {
+      points = [];
+      activeColumn = 0;
+      savePoints(deviceId, points);
+      rebuildMapper();
+    }
+    placeOverlay();
+    updateReadout();
+  });
+  pressButton.addEventListener("click", () => {
+    selectPressCamera(deviceId);
+  });
+  controls.append(turnLeft, turnRight, flipXButton, flipYButton, resetButton, clearButton, pressButton);
+  pressWatchers.push(() => {
+    pressButton.setAttribute("aria-pressed", String(pressCameraId === deviceId));
+    clearButton.textContent = pressCameraId === deviceId ? "눌림판 지우기" : "점 지우기";
+    activeColumn = 0;
+    placeOverlay();
+    updateReadout();
+  });
+  new ResizeObserver(() => placeOverlay()).observe(view);
+  aimWatchers.push(updateReadout);
+  rebuildMapper();
+
+  registerStop(() => {
+    running = false;
+    if (reader) reader.cancel().catch(() => {});
+    if (correctedStream) correctedStream.getTracks().forEach((item) => item.stop());
+    handHandlers.delete(deviceId);
+    const slotIndex = handSlots.indexOf(handSlot);
+    if (slotIndex >= 0) handSlots.splice(slotIndex, 1);
+    const viewIndex = cameraViews.indexOf(viewEntry);
+    if (viewIndex >= 0) cameraViews.splice(viewIndex, 1);
+  });
+
+  if (typeof MediaStreamTrackProcessor === "function") {
+    readTrack().catch((error) => {
+      readout.textContent = "프레임 읽기 실패: " + (error.name || error.message);
+      if (!gotFrame) readVideo();
+    });
+  } else {
+    readVideo();
+  }
+
+  window.setTimeout(() => {
+    if (!running || gotFrame) return;
+    readout.textContent = "프레임이 오지 않습니다.";
+    if (!view.querySelector("video")) readVideo();
+  }, 2000);
+}
+
+let stopAll = () => {};
+
+async function main() {
+  stopAll();
+  const stops = [];
+  stopAll = () => {
+    stops.forEach((stop) => stop());
+  };
+
+  const status = $("status");
+  const grid = $("grid");
+  const oldRetry = $("retry");
+  if (oldRetry) oldRetry.remove();
+  grid.replaceChildren();
+  pressWatchers.length = 0;
+  aimWatchers.length = 0;
+
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    status.textContent = "이 브라우저는 카메라 접근을 지원하지 않습니다.";
+    return;
+  }
+
+  try {
+    const probe = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    probe.getTracks().forEach((item) => item.stop());
+
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const cameras = devices.filter(
+      (device) => device.kind === "videoinput" && !builtin.test(device.label || "")
+    );
+
+    if (cameras.length === 0) {
+      status.textContent = "외장 카메라가 없습니다.";
+      return;
+    }
+
+    status.textContent = "외장 카메라 " + cameras.length + "대";
+
+    for (let index = 0; index < cameras.length; index += 1) {
+      const camera = cameras[index];
+      const figure = document.createElement("figure");
+      const caption = document.createElement("figcaption");
+      const name = camera.label || "카메라 " + (index + 1);
+      caption.textContent = name;
+      figure.append(caption);
+      grid.append(figure);
+
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: false,
+          video: {
+            deviceId: { exact: camera.deviceId },
+            width: { ideal: 1280 },
+            height: { ideal: 720 }
+          }
+        });
+        stops.push(() => stream.getTracks().forEach((item) => item.stop()));
+        attachOrientation(figure, stream, camera.deviceId, (stop) => stops.push(stop));
+      } catch (error) {
+        caption.textContent = name + " 열기 실패: " + (error.name || error.message);
+      }
+    }
+    if (typeof window.onCameraList === "function") window.onCameraList();
+  } catch (error) {
+    status.textContent = "카메라 접근 실패: " + (error.name || error.message) + ". 브라우저에서 카메라 허용이 필요합니다.";
+    const retry = document.createElement("button");
+    retry.id = "retry";
+    retry.type = "button";
+    retry.textContent = "다시 시도";
+    retry.addEventListener("click", () => {
+      status.textContent = "장치를 찾는 중";
+      main();
+    });
+    status.after(retry);
+  }
+}
+
+function startEngine() {
+  pressWorker.postMessage({ type: "init", mode: "VIDEO" });
+  aimWorker.postMessage({ type: "init", mode: "IMAGE" });
+  main();
+}

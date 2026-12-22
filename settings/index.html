@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>카메라 설정</title>
+  <style>
+    body {
+      margin: 24px;
+      padding-right: 164px;
+      background: #111;
+      color: #eee;
+      font-family: system-ui, sans-serif;
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: 18px;
+      font-weight: 600;
+    }
+    #status,
+    #hint,
+    #hand-status,
+    #input-why,
+    #input-last {
+      margin: 0 0 8px;
+      color: #aaa;
+      font-size: 14px;
+    }
+    #input-log {
+      min-height: 28px;
+      margin: 0 0 8px;
+      font-size: 20px;
+      letter-spacing: 0.08em;
+    }
+    #input-digit {
+      position: fixed;
+      right: 24px;
+      bottom: 24px;
+      z-index: 5;
+      width: 140px;
+      height: 140px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #1c1c1c;
+      border: 1px solid #666;
+      font-size: 88px;
+      line-height: 1;
+    }
+    #clear-input {
+      margin: 0 0 16px;
+    }
+    #retry {
+      margin: 0 0 16px;
+      display: block;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+    figure {
+      margin: 0;
+      background: #1c1c1c;
+    }
+    figure.press {
+      outline: 1px solid #888;
+    }
+    .view {
+      position: relative;
+      background: #000;
+      min-height: 180px;
+    }
+    canvas.preview,
+    video.live {
+      display: block;
+      max-width: 100%;
+      max-height: 70vh;
+      width: auto;
+      height: auto;
+      margin-inline: auto;
+      background: #000;
+    }
+    video.live {
+      width: 100%;
+      object-fit: contain;
+    }
+    figcaption {
+      padding: 8px 10px 0;
+      font-size: 13px;
+    }
+    .readout {
+      margin: 4px 10px 0;
+      color: #aaa;
+      font-size: 12px;
+    }
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 8px 10px 10px;
+    }
+    button {
+      background: #2a2a2a;
+      color: #eee;
+      border: 1px solid #444;
+      padding: 6px 10px;
+      font: inherit;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    button[aria-pressed="true"] {
+      background: #3d3d3d;
+      border-color: #aaa;
+    }
+    #examples {
+      margin: 0 0 16px;
+    }
+    #examples h2 {
+      margin: 0 0 8px;
+      font-size: 16px;
+      font-weight: 600;
+    }
+    #example-note {
+      margin: 0 0 8px;
+      color: #aaa;
+      font-size: 13px;
+    }
+    .example-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+      gap: 12px;
+    }
+    .example-card {
+      background: #1c1c1c;
+      padding: 8px;
+    }
+    .example-card h3 {
+      margin: 0 0 8px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .example-pair {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+    .example-slot img,
+    .example-slot .empty {
+      display: block;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #000;
+      object-fit: contain;
+    }
+    .example-slot .empty {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #777;
+      font-size: 12px;
+    }
+    .example-slot p {
+      margin: 4px 0;
+      color: #aaa;
+      font-size: 12px;
+    }
+    canvas.overlay {
+      position: absolute;
+      z-index: 2;
+      cursor: crosshair;
+      touch-action: none;
+    }
+    canvas.skeleton {
+      position: absolute;
+      z-index: 3;
+      pointer-events: none;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    nav {
+      margin: 0 0 12px;
+      font-size: 14px;
+    }
+    nav a {
+      color: #aaa;
+      margin-right: 16px;
+    }
+    nav a[aria-current="page"] {
+      color: #eee;
+      text-decoration: none;
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="/settings/" aria-current="page">설정</a>
+    <a href="/game/">게임</a>
+    <a href="/rhythm/">리듬 게임</a>
+  </nav>
+  <h1>카메라 설정</h1>
+  <p id="status">카메라 여는 중</p>
+  <p id="hint">위치 카메라는 네 점으로 칸을 나눕니다. 왼쪽부터 1, 2, 3이고, 오른쪽 끝 칸은 지우기입니다. 눌림 감지로 고른 카메라는 같은 네 점이 눌림판이 됩니다. 왼쪽 위, 오른쪽 위, 오른쪽 아래, 왼쪽 아래 순서입니다. 검지 끝이 눌림판 안에 들어가면 위쪽 카메라가 잡은 칸이 입력됩니다.</p>
+  <p id="hand-status">손 인식 불러오는 중</p>
+  <p id="input-last">입력 대기</p>
+  <p id="input-why"></p>
+  <p id="input-log"></p>
+  <div id="input-digit"></div>
+  <button id="clear-input" type="button">입력 지우기</button>
+  <section id="examples">
+    <h2>예시</h2>
+    <p id="example-note">눌림 감지 카메라에서 해당 칸의 손 모습을 찍습니다.</p>
+    <div class="example-grid" id="example-grid"></div>
+  </section>
+  <div class="grid" id="grid"></div>
+  <script src="/shared/engine.js?v=31"></script>
+  <script>
+    const exampleKey = "press-examples";
+    const exampleKinds = [["air", "공중"], ["down", "눌림"]];
+
+    function loadExamples() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(exampleKey) || "null");
+        if (!saved || typeof saved !== "object") return {};
+        return saved;
+      } catch (error) {
+        return {};
+      }
+    }
+
+    function saveExamples(data) {
+      localStorage.setItem(exampleKey, JSON.stringify(data));
+    }
+
+    function pressPreview() {
+      const figure = document.querySelector("figure.press");
+      if (!figure) return null;
+      const preview = figure.querySelector("canvas.preview");
+      if (!preview || !preview.width || !preview.height) return null;
+      return {
+        preview: preview,
+        overlay: figure.querySelector("canvas.overlay"),
+        skeleton: figure.querySelector("canvas.skeleton")
+      };
+    }
+
+    function shotFromPress() {
+      const layers = pressPreview();
+      if (!layers) return "";
+      const width = 320;
+      const height = Math.max(1, Math.round(layers.preview.height * width / layers.preview.width));
+      const shot = document.createElement("canvas");
+      shot.width = width;
+      shot.height = height;
+      const context = shot.getContext("2d");
+      context.drawImage(layers.preview, 0, 0, width, height);
+      if (layers.overlay && layers.overlay.width) context.drawImage(layers.overlay, 0, 0, width, height);
+      if (layers.skeleton && layers.skeleton.width) context.drawImage(layers.skeleton, 0, 0, width, height);
+      return shot.toDataURL("image/jpeg", 0.72);
+    }
+
+    function renderExamples() {
+      const data = loadExamples();
+      const grid = document.getElementById("example-grid");
+      grid.textContent = "";
+      for (let column = 1; column <= 4; column += 1) {
+        const card = document.createElement("article");
+        const title = document.createElement("h3");
+        const pair = document.createElement("div");
+        card.className = "example-card";
+        pair.className = "example-pair";
+        title.textContent = keyName(column);
+        exampleKinds.forEach((kind) => {
+          const slot = document.createElement("div");
+          const label = document.createElement("p");
+          const stored = data[String(column)] && data[String(column)][kind[0]];
+          const button = document.createElement("button");
+          slot.className = "example-slot";
+          label.textContent = kind[1];
+          button.type = "button";
+          button.textContent = "찍기";
+          if (stored) {
+            const image = document.createElement("img");
+            image.alt = keyName(column) + " " + kind[1];
+            image.src = stored;
+            slot.append(image);
+          } else {
+            const empty = document.createElement("div");
+            empty.className = "empty";
+            empty.textContent = "없음";
+            slot.append(empty);
+          }
+          button.addEventListener("click", () => {
+            const note = document.getElementById("example-note");
+            const image = shotFromPress();
+            if (!image) {
+              note.textContent = "눌림 감지 카메라를 고르고 화면이 나온 뒤에 찍습니다.";
+              return;
+            }
+            const next = loadExamples();
+            next[String(column)] = next[String(column)] || {};
+            next[String(column)][kind[0]] = image;
+            saveExamples(next);
+            note.textContent = keyName(column) + " " + kind[1] + " 예시를 저장했습니다.";
+            renderExamples();
+          });
+          slot.append(label, button);
+          pair.append(slot);
+        });
+        card.append(title, pair);
+        grid.append(card);
+      }
+    }
+
+    renderExamples();
+
+    document.getElementById("clear-input").addEventListener("click", () => {
+      document.getElementById("input-log").textContent = "";
+      document.getElementById("input-last").textContent = "입력 대기";
+      document.getElementById("input-digit").textContent = "";
+    });
+
+    startEngine();
+  </script>
+</body>
+</html>

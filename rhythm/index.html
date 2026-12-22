@@ -1,0 +1,1257 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>리듬 4칸</title>
+  <style>
+    :root {
+      --c1: #4aa3ff;
+      --c2: #5fd38a;
+      --c3: #f2b84b;
+      --c4: #e5646a;
+      --bg: #0d0e12;
+      --panel: #171920;
+      --line: #2a2d38;
+      --text: #eceef3;
+      --dim: #8a8f9c;
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, sans-serif;
+    }
+    [hidden] {
+      display: none !important;
+    }
+    .top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 16px 24px 0;
+      font-size: 14px;
+    }
+    .top h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 600;
+    }
+    .top nav {
+      display: flex;
+      gap: 14px;
+    }
+    .top a {
+      color: var(--dim);
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 360px;
+      gap: 24px;
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 16px 24px 24px;
+      align-items: start;
+    }
+    .stage {
+      min-width: 0;
+    }
+    .hud {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      align-items: end;
+      gap: 8px 32px;
+      margin-bottom: 12px;
+    }
+    .score {
+      font-size: 64px;
+      line-height: 1;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+    }
+    .score small {
+      margin-left: 8px;
+      font-size: 18px;
+      font-weight: 400;
+      color: var(--dim);
+    }
+    .stats {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 24px;
+    }
+    .stats div {
+      min-width: 64px;
+    }
+    .stats span {
+      display: block;
+      color: var(--dim);
+      font-size: 13px;
+    }
+    .stats strong {
+      display: block;
+      font-size: 28px;
+      font-weight: 600;
+      font-variant-numeric: tabular-nums;
+    }
+    .bar {
+      grid-column: 1 / -1;
+      height: 8px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      overflow: hidden;
+    }
+    .bar i {
+      display: block;
+      height: 100%;
+      background: linear-gradient(90deg, var(--c1), var(--c2), var(--c3));
+      transform-origin: left center;
+      transform: scaleX(0);
+    }
+    .field {
+      position: relative;
+      height: max(420px, calc(100vh - 290px));
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+    .field canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    #g-message {
+      min-height: 22px;
+      margin: 10px 0 0;
+      color: var(--dim);
+      font-size: 14px;
+    }
+    .side {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .card {
+      padding: 14px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+    .card h2 {
+      margin: 0 0 10px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+    .card p {
+      margin: 8px 0 0;
+      color: var(--dim);
+      font-size: 13px;
+    }
+    .card label {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--dim);
+      font-size: 13px;
+    }
+    .row {
+      display: flex;
+      gap: 6px;
+    }
+    .card input[type="text"],
+    .card input:not([type]),
+    .card select {
+      width: 100%;
+      min-width: 0;
+      padding: 8px 10px;
+      background: #0f1116;
+      color: var(--text);
+      border: 1px solid #3a3f4e;
+      border-radius: 8px;
+      font: inherit;
+      font-size: 15px;
+    }
+    .card input:focus,
+    .card select:focus {
+      outline: 2px solid #5a6fb3;
+      outline-offset: 0;
+    }
+    .card button {
+      flex: none;
+      padding: 8px 12px;
+      background: #2a2e3a;
+      color: var(--text);
+      border: 1px solid #444a5a;
+      border-radius: 8px;
+      font: inherit;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .card .links {
+      margin-top: 8px;
+      display: flex;
+      gap: 8px;
+    }
+    .card .links button {
+      padding: 4px 10px;
+      font-size: 12px;
+    }
+    .offset {
+      display: grid;
+      grid-template-columns: 1fr auto 72px auto;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 8px;
+      font-size: 13px;
+    }
+    .offset span {
+      color: var(--dim);
+    }
+    .offset output {
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      font-size: 15px;
+    }
+    .offset button {
+      width: 36px;
+      padding: 6px 0;
+    }
+    .check {
+      display: flex !important;
+      align-items: center;
+      gap: 8px;
+      margin: 4px 0 0 !important;
+      color: var(--text) !important;
+    }
+    .mirror {
+      position: relative;
+      margin-top: 10px;
+      min-height: 120px;
+      background: #000;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .mirror canvas {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .mirror p {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin: 0;
+      color: var(--dim);
+    }
+    .list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    .list li {
+      display: grid;
+      grid-template-columns: 36px 1fr auto auto;
+      gap: 8px;
+      padding: 5px 6px;
+      border-radius: 6px;
+    }
+    .list li.mine {
+      background: #232838;
+    }
+    .list li span:last-child {
+      font-weight: 600;
+    }
+    .list.recent li {
+      grid-template-columns: 1fr auto auto;
+    }
+    .list .dim {
+      color: var(--dim);
+    }
+    .result {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(5, 6, 8, 0.72);
+    }
+    .result > div {
+      width: min(460px, calc(100vw - 48px));
+      max-height: calc(100vh - 48px);
+      overflow: auto;
+      padding: 24px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+    .result h2 {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      margin: 0 0 16px;
+      font-size: 20px;
+    }
+    .result h2 b {
+      font-size: 56px;
+      line-height: 1;
+    }
+    .result dl {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px 16px;
+      margin: 0 0 12px;
+    }
+    .result dt {
+      color: var(--dim);
+    }
+    .result dd {
+      margin: 0;
+      font-size: 20px;
+      font-weight: 600;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+    }
+    .result p {
+      margin: 0 0 12px;
+      font-size: 14px;
+    }
+    #r-note {
+      min-height: 20px;
+      color: var(--c3);
+    }
+    #r-timing {
+      color: var(--text);
+    }
+    #r-save {
+      min-height: 20px;
+      color: var(--dim);
+    }
+    .result button {
+      width: 100%;
+      margin-bottom: 8px;
+      padding: 12px;
+      background: #2a2e3a;
+      color: var(--text);
+      border: 1px solid #444a5a;
+      border-radius: 8px;
+      font: inherit;
+      font-size: 16px;
+      cursor: pointer;
+    }
+    .result p.keys {
+      margin: 4px 0 0;
+      color: var(--dim);
+      font-size: 13px;
+    }
+    .cam {
+      max-width: 1440px;
+      margin: 0 auto;
+      padding: 0 24px 32px;
+      color: var(--dim);
+      font-size: 13px;
+    }
+    .cam summary {
+      cursor: pointer;
+      margin-bottom: 8px;
+    }
+    .cam p {
+      margin: 0 0 6px;
+    }
+    .cam-store {
+      position: fixed;
+      left: -10000px;
+      top: 0;
+      width: 480px;
+      visibility: hidden;
+      pointer-events: none;
+    }
+    .cam-store .grid {
+      display: block;
+    }
+    .cam-store figure {
+      margin: 0 0 8px;
+    }
+    .cam-store .view {
+      position: relative;
+      background: #000;
+    }
+    .cam-store canvas.preview {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    .cam-store canvas.overlay,
+    .cam-store canvas.skeleton {
+      position: absolute;
+      pointer-events: none !important;
+    }
+    .cam-store .controls,
+    .cam-store .readout {
+      display: none;
+    }
+    @media (max-width: 1100px) {
+      .layout {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    @media (max-width: 720px) {
+      .hud {
+        grid-template-columns: 1fr;
+      }
+      .stats {
+        justify-content: flex-start;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="top">
+    <h1>리듬 4칸</h1>
+    <nav>
+      <a href="/game/">숫자 타자</a>
+      <a href="/settings/">설정</a>
+    </nav>
+  </header>
+
+  <div class="layout">
+    <main class="stage">
+      <section class="hud">
+        <div class="score"><span id="g-score">0</span><small>점</small></div>
+        <div class="stats">
+          <div><span>콤보</span><strong id="g-combo">0</strong></div>
+          <div><span>정확</span><strong id="g-perfect">0</strong></div>
+          <div><span>좋음</span><strong id="g-good">0</strong></div>
+          <div><span>놓침</span><strong id="g-miss">0</strong></div>
+          <div><span>정확도</span><strong id="g-accuracy">0%</strong></div>
+          <div><span>최고 점수</span><strong id="g-best">0</strong></div>
+        </div>
+        <div class="bar"><i id="g-bar"></i></div>
+      </section>
+
+      <section class="field">
+        <canvas id="field" aria-label="리듬 게임 화면"></canvas>
+      </section>
+      <p id="g-message"></p>
+    </main>
+
+    <aside class="side">
+      <section class="card">
+        <h2>참가자</h2>
+        <form id="student-form" autocomplete="off">
+          <label for="student-id">학번</label>
+          <div class="row">
+            <input id="student-id" name="student-id" inputmode="numeric" maxlength="12" placeholder="숫자 4자리에서 12자리">
+            <button type="submit">확인</button>
+          </div>
+        </form>
+        <p id="student-note">학번을 입력하면 결과가 저장됩니다.</p>
+        <div class="links"><button type="button" id="student-clear">학번 해제</button></div>
+      </section>
+
+      <section class="card">
+        <h2>입력 보정</h2>
+        <div class="offset">
+          <span>카메라</span>
+          <button type="button" data-offset="camera" data-step="-10" aria-label="카메라 보정 줄이기">-</button>
+          <output id="offset-camera">0ms</output>
+          <button type="button" data-offset="camera" data-step="10" aria-label="카메라 보정 늘리기">+</button>
+        </div>
+        <div class="offset">
+          <span>키보드</span>
+          <button type="button" data-offset="keyboard" data-step="-10" aria-label="키보드 보정 줄이기">-</button>
+          <output id="offset-keyboard">0ms</output>
+          <button type="button" data-offset="keyboard" data-step="10" aria-label="키보드 보정 늘리기">+</button>
+        </div>
+        <label class="check"><input type="checkbox" id="sound"> 박자 소리</label>
+        <p>입력이 늦게 들어오는 만큼 보정값을 올리면 됩니다. 한 판이 끝나면 추천값이 나옵니다. 소리는 페이지를 한 번 클릭하거나 키를 누른 뒤부터 납니다.</p>
+      </section>
+
+      <section class="card">
+        <h2>위쪽 카메라</h2>
+        <select id="view-select" aria-label="게임 화면에 표시할 위쪽 카메라"></select>
+        <div class="mirror">
+          <canvas id="view-canvas" hidden></canvas>
+          <p id="view-empty">카메라를 불러오는 중</p>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>내 기록</h2>
+        <p id="mine-summary">학번을 입력하면 기록이 보입니다.</p>
+        <ol class="list recent" id="my-records"></ol>
+      </section>
+
+      <section class="card">
+        <h2>순위</h2>
+        <ol class="list" id="leaderboard"></ol>
+        <p id="board-note"></p>
+      </section>
+    </aside>
+  </div>
+
+  <div class="result" id="g-result" hidden>
+    <div>
+      <h2><span>결과</span><b id="r-grade">D</b></h2>
+      <dl>
+        <dt>점수</dt><dd id="r-score">0</dd>
+        <dt>정확도</dt><dd id="r-accuracy">0%</dd>
+        <dt>최대 콤보</dt><dd id="r-combo">0</dd>
+        <dt>정확 / 좋음 / 놓침</dt><dd id="r-counts">0 / 0 / 0</dd>
+        <dt>빈 입력</dt><dd id="r-stray">0</dd>
+        <dt>최고 점수</dt><dd id="r-best">0</dd>
+      </dl>
+      <p id="r-note"></p>
+      <p id="r-timing"></p>
+      <button id="r-apply" type="button" hidden>추천 보정값 적용</button>
+      <p id="r-save"></p>
+      <button id="r-retry" type="button" hidden>저장 다시 시도</button>
+      <button id="g-restart" type="button">다시 하기</button>
+      <p class="keys">Enter, Space 또는 지우기 칸을 누르면 다시 시작합니다.</p>
+    </div>
+  </div>
+
+  <details class="cam">
+    <summary>카메라와 손 인식 상태</summary>
+    <p id="status">카메라 여는 중</p>
+    <p id="hand-status">손 인식 불러오는 중</p>
+    <p id="input-why"></p>
+  </details>
+  <div class="cam-store" aria-hidden="true"><div class="grid" id="grid"></div></div>
+
+  <script src="/rhythm/core.js?v=1"></script>
+  <script src="/shared/engine.js?v=31"></script>
+  <script>
+    const bestKey = "rhythm-best";
+    const studentKey = "student-id";
+    const viewKey = "game-view-camera";
+    const soundKey = "rhythm-sound";
+    const offsetKeys = { camera: "rhythm-offset-camera", keyboard: "rhythm-offset-keyboard" };
+    const offsetDefaults = { camera: 120, keyboard: 0 };
+    const offsetLimit = 400;
+    const studentPattern = /^[0-9]{4,12}$/;
+    const judgeLabels = { perfect: "정확", good: "좋음", miss: "놓침" };
+    const judgeColors = { perfect: "#ffffff", good: "#9fd0ff", miss: "#e5646a" };
+    const laneNames = ["1", "2", "3", "지우기"];
+    const keyColumns = { "1": 1, "2": 2, "3": 3, "4": 4, Backspace: 4, d: 1, f: 2, j: 3, k: 4 };
+    // Physical key codes keep D F J K working when the Korean input mode is on.
+    const codeColumns = { KeyD: 1, KeyF: 2, KeyJ: 3, KeyK: 4, Numpad1: 1, Numpad2: 2, Numpad3: 3, Numpad4: 4 };
+
+    const els = {
+      canvas: document.getElementById("field"),
+      score: document.getElementById("g-score"),
+      combo: document.getElementById("g-combo"),
+      perfect: document.getElementById("g-perfect"),
+      good: document.getElementById("g-good"),
+      miss: document.getElementById("g-miss"),
+      accuracy: document.getElementById("g-accuracy"),
+      best: document.getElementById("g-best"),
+      bar: document.getElementById("g-bar"),
+      message: document.getElementById("g-message"),
+      result: document.getElementById("g-result"),
+      rGrade: document.getElementById("r-grade"),
+      rScore: document.getElementById("r-score"),
+      rAccuracy: document.getElementById("r-accuracy"),
+      rCombo: document.getElementById("r-combo"),
+      rCounts: document.getElementById("r-counts"),
+      rStray: document.getElementById("r-stray"),
+      rBest: document.getElementById("r-best"),
+      rNote: document.getElementById("r-note"),
+      rTiming: document.getElementById("r-timing"),
+      rApply: document.getElementById("r-apply"),
+      rSave: document.getElementById("r-save"),
+      rRetry: document.getElementById("r-retry"),
+      restart: document.getElementById("g-restart"),
+      studentForm: document.getElementById("student-form"),
+      studentInput: document.getElementById("student-id"),
+      studentNote: document.getElementById("student-note"),
+      studentClear: document.getElementById("student-clear"),
+      offsetCamera: document.getElementById("offset-camera"),
+      offsetKeyboard: document.getElementById("offset-keyboard"),
+      sound: document.getElementById("sound"),
+      viewSelect: document.getElementById("view-select"),
+      viewCanvas: document.getElementById("view-canvas"),
+      viewEmpty: document.getElementById("view-empty"),
+      mineSummary: document.getElementById("mine-summary"),
+      myRecords: document.getElementById("my-records"),
+      board: document.getElementById("leaderboard"),
+      boardNote: document.getElementById("board-note")
+    };
+
+    COLUMN_COLORS.forEach((color, index) => {
+      document.documentElement.style.setProperty("--c" + (index + 1), color);
+    });
+
+    const context = els.canvas.getContext("2d");
+    let view = { width: 0, height: 0, ratio: 1 };
+    let state = null;
+    let finalized = false;
+    let doneAt = 0;
+    let deltas = { camera: [], keyboard: [] };
+    let recentDeltas = [];
+    let effects = [];
+    let laneFlash = [0, 0, 0, 0, 0];
+    let judge = null;
+    let notice = "";
+    let suggestion = null;
+    let studentId = "";
+    let myBest = 0;
+    let pendingRecord = null;
+    let offsets = { camera: readOffset("camera"), keyboard: readOffset("keyboard") };
+    let audio = null;
+    let runBus = null;
+
+    function readOffset(source) {
+      const raw = localStorage.getItem(offsetKeys[source]);
+      const value = raw === null ? offsetDefaults[source] : Number(raw);
+      if (!Number.isFinite(value)) return offsetDefaults[source];
+      return Math.max(-offsetLimit, Math.min(offsetLimit, Math.round(value)));
+    }
+
+    function setOffset(source, value) {
+      offsets[source] = Math.max(-offsetLimit, Math.min(offsetLimit, Math.round(value)));
+      localStorage.setItem(offsetKeys[source], String(offsets[source]));
+      els.offsetCamera.textContent = offsets.camera + "ms";
+      els.offsetKeyboard.textContent = offsets.keyboard + "ms";
+    }
+
+    function readBest() {
+      const value = Number(localStorage.getItem(bestKey));
+      return Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+    }
+
+    function currentBest() {
+      return studentId ? myBest : readBest();
+    }
+
+    function setText(element, value) {
+      const text = String(value);
+      if (element.textContent !== text) element.textContent = text;
+    }
+
+    function percent(value) {
+      return Math.round(value * 1000) / 10 + "%";
+    }
+
+    // Audio is optional; browsers only allow it after a click or key press on the page.
+    function unlockAudio() {
+      if (!els.sound.checked) return;
+      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+      if (!AudioContextClass) return;
+      if (!audio) audio = new AudioContextClass();
+      if (audio.state === "suspended") audio.resume().catch(() => {});
+    }
+
+    function audioReady() {
+      return els.sound.checked && audio && audio.state === "running";
+    }
+
+    function tone(destination, frequency, at, length, volume, type) {
+      const oscillator = audio.createOscillator();
+      const gain = audio.createGain();
+      oscillator.type = type || "sine";
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0, at);
+      gain.gain.linearRampToValueAtTime(volume, at + 0.005);
+      gain.gain.exponentialRampToValueAtTime(0.0001, at + length);
+      oscillator.connect(gain);
+      gain.connect(destination);
+      oscillator.start(at);
+      oscillator.stop(at + length + 0.02);
+    }
+
+    function stopBeats() {
+      if (!runBus) return;
+      runBus.disconnect();
+      runBus = null;
+    }
+
+    function scheduleBeats(startedAt) {
+      stopBeats();
+      if (!audioReady()) return;
+      runBus = audio.createGain();
+      runBus.gain.value = 1;
+      runBus.connect(audio.destination);
+      const base = audio.currentTime + (startedAt - performance.now()) / 1000;
+      const noteTimes = new Set(state.notes.map((note) => note.t));
+      for (let beat = 0; beat * state.beat <= state.endAt - 1000; beat += 1) {
+        const ms = Math.round(beat * state.beat);
+        const at = base + ms / 1000;
+        if (at < audio.currentTime) continue;
+        const onNote = noteTimes.has(ms);
+        tone(runBus, onNote ? 880 : 440, at, 0.06, onNote ? 0.12 : 0.05, "square");
+      }
+    }
+
+    function hitSound(column, kind) {
+      if (!audioReady()) return;
+      const pitches = [0, 523.25, 659.25, 783.99, 1046.5];
+      tone(audio.destination, pitches[column], audio.currentTime, kind === "perfect" ? 0.18 : 0.12, 0.18, "triangle");
+    }
+
+    function fitCanvas() {
+      const rect = els.canvas.getBoundingClientRect();
+      const ratio = window.devicePixelRatio || 1;
+      const width = Math.max(1, Math.round(rect.width * ratio));
+      const height = Math.max(1, Math.round(rect.height * ratio));
+      if (els.canvas.width !== width || els.canvas.height !== height) {
+        els.canvas.width = width;
+        els.canvas.height = height;
+      }
+      view = { width: rect.width, height: rect.height, ratio: ratio };
+    }
+
+    function roundRect(x, y, width, height, radius) {
+      context.beginPath();
+      context.moveTo(x + radius, y);
+      context.arcTo(x + width, y, x + width, y + height, radius);
+      context.arcTo(x + width, y + height, x, y + height, radius);
+      context.arcTo(x, y + height, x, y, radius);
+      context.arcTo(x, y, x + width, y, radius);
+      context.closePath();
+    }
+
+    function draw(now) {
+      fitCanvas();
+      const width = view.width;
+      const height = view.height;
+      if (width < 2 || height < 2) return;
+      context.setTransform(view.ratio, 0, 0, view.ratio, 0, 0);
+      context.clearRect(0, 0, width, height);
+      const laneWidth = width / 4;
+      const lineY = height - 84;
+      const time = RhythmGame.songTime(state, now);
+
+      for (let column = 1; column <= 4; column += 1) {
+        const x = laneWidth * (column - 1);
+        const age = now - laneFlash[column];
+        const glow = age < 160 ? 0.28 * (1 - age / 160) : 0;
+        context.fillStyle = columnColor(column, 0.05 + glow);
+        context.fillRect(x, 0, laneWidth, height);
+        if (column > 1) {
+          context.fillStyle = "rgba(255,255,255,0.06)";
+          context.fillRect(x, 0, 1, height);
+        }
+        context.lineWidth = 3;
+        context.strokeStyle = columnColor(column, 0.9);
+        roundRect(x + 8, lineY - 16, laneWidth - 16, 32, 8);
+        context.stroke();
+        context.fillStyle = columnColor(column, 1);
+        context.font = "600 " + (column === 4 ? 18 : 26) + "px system-ui, sans-serif";
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        context.fillText(laneNames[column - 1], x + laneWidth / 2, height - 36);
+      }
+
+      context.fillStyle = "rgba(255,255,255,0.85)";
+      context.fillRect(0, lineY - 1, width, 2);
+
+      if (state.status !== "idle") {
+        const from = Math.max(0, state.cursor - 8);
+        for (let index = from; index < state.notes.length; index += 1) {
+          const note = state.notes[index];
+          const y = lineY - ((note.t - time) / state.travel) * lineY;
+          if (y < -40) break;
+          if (note.result === "perfect" || note.result === "good") continue;
+          if (y > height + 40) continue;
+          const x = laneWidth * (note.column - 1) + 10;
+          context.fillStyle = note.result === "miss" ? "rgba(120,120,130,0.35)" : columnColor(note.column, 1);
+          roundRect(x, y - 13, laneWidth - 20, 26, 8);
+          context.fill();
+          if (!note.result) {
+            context.fillStyle = "rgba(255,255,255,0.35)";
+            context.fillRect(x + 8, y - 9, laneWidth - 36, 4);
+          }
+        }
+      }
+
+      effects = effects.filter((effect) => now - effect.at < 320);
+      effects.forEach((effect) => {
+        const progress = (now - effect.at) / 320;
+        const centerX = laneWidth * (effect.column - 0.5);
+        context.strokeStyle = columnColor(effect.column, 1 - progress);
+        context.lineWidth = effect.kind === "perfect" ? 5 : 3;
+        context.beginPath();
+        context.arc(centerX, lineY, 18 + progress * laneWidth * 0.35, 0, Math.PI * 2);
+        context.stroke();
+      });
+
+      if (judge && now - judge.at < 650) {
+        const fade = 1 - (now - judge.at) / 650;
+        context.globalAlpha = fade;
+        context.fillStyle = judge.color;
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        context.font = "700 40px system-ui, sans-serif";
+        context.fillText(judge.text, width / 2, height * 0.34);
+        if (judge.detail) {
+          context.font = "500 16px system-ui, sans-serif";
+          context.fillStyle = "#cfd3dc";
+          context.fillText(judge.detail, width / 2, height * 0.34 + 32);
+        }
+        context.globalAlpha = 1;
+      }
+
+      if (state.combo >= 2) {
+        context.fillStyle = "rgba(255,255,255,0.16)";
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        context.font = "800 " + Math.round(Math.min(120, height * 0.18)) + "px system-ui, sans-serif";
+        context.fillText(String(state.combo), width / 2, height * 0.55);
+      }
+
+      drawMeter(width);
+
+      if (state.status === "idle") {
+        context.fillStyle = "rgba(13,14,18,0.6)";
+        context.fillRect(0, height * 0.38, width, 96);
+        context.fillStyle = "#eceef3";
+        context.textAlign = "center";
+        context.textBaseline = "middle";
+        context.font = "600 22px system-ui, sans-serif";
+        context.fillText("아무 칸이나 누르면 시작", width / 2, height * 0.38 + 34);
+        context.font = "400 14px system-ui, sans-serif";
+        context.fillStyle = "#8a8f9c";
+        context.fillText("블록이 아래 선에 닿을 때 같은 칸을 누르세요", width / 2, height * 0.38 + 66);
+      }
+    }
+
+    // Shows where recent hits landed inside the good window: left is early, right is late.
+    function drawMeter(width) {
+      const meterWidth = Math.min(260, width - 40);
+      const left = (width - meterWidth) / 2;
+      const top = 18;
+      const scale = meterWidth / 2 / RhythmGame.GOOD;
+      context.fillStyle = "rgba(255,255,255,0.08)";
+      context.fillRect(left, top, meterWidth, 8);
+      context.fillStyle = "rgba(255,255,255,0.18)";
+      context.fillRect(left + meterWidth / 2 - RhythmGame.PERFECT * scale, top, RhythmGame.PERFECT * 2 * scale, 8);
+      context.fillStyle = "#ffffff";
+      context.fillRect(left + meterWidth / 2 - 1, top - 3, 2, 14);
+      recentDeltas.forEach((delta, index) => {
+        const alpha = 0.25 + 0.75 * ((index + 1) / recentDeltas.length);
+        context.fillStyle = "rgba(242,184,75," + alpha + ")";
+        context.fillRect(left + meterWidth / 2 + delta * scale - 1.5, top - 4, 3, 16);
+      });
+      context.font = "400 11px system-ui, sans-serif";
+      context.fillStyle = "#8a8f9c";
+      context.textBaseline = "top";
+      context.textAlign = "left";
+      context.fillText("빠름", left, top + 14);
+      context.textAlign = "right";
+      context.fillText("늦음", left + meterWidth, top + 14);
+    }
+
+    function renderHud(now) {
+      setText(els.score, state.score.toLocaleString("ko-KR"));
+      setText(els.combo, state.combo);
+      setText(els.perfect, state.perfect);
+      setText(els.good, state.good);
+      setText(els.miss, state.miss);
+      setText(els.accuracy, percent(RhythmGame.accuracy(state)));
+      setText(els.best, currentBest().toLocaleString("ko-KR"));
+      const progress = state.status === "idle" ? 0 : Math.min(1, RhythmGame.songTime(state, now) / state.endAt);
+      els.bar.style.transform = "scaleX(" + progress.toFixed(4) + ")";
+      let message = "";
+      if (state.status === "idle") message = notice || "키보드는 1 2 3 4 (또는 D F J K), 카메라는 각 칸을 누릅니다. 노트 " + state.notes.length + "개, 약 " + Math.round(state.endAt / 1000) + "초.";
+      else if (state.status === "running") message = "빈 칸을 눌러도 점수는 깎이지 않지만 놓친 블록은 콤보가 끊깁니다.";
+      setText(els.message, message);
+    }
+
+    function showJudge(kind, delta) {
+      let detail = "";
+      if (kind !== "miss" && Math.abs(delta) >= 15) detail = Math.abs(delta) + "ms " + (delta < 0 ? "빠름" : "늦음");
+      judge = { text: judgeLabels[kind], color: judgeColors[kind], detail: detail, at: performance.now() };
+    }
+
+    function startGame(now) {
+      notice = "";
+      RhythmGame.start(state, now);
+      scheduleBeats(now);
+    }
+
+    function press(column, source) {
+      const now = performance.now();
+      if (column < 1 || column > 4) return true;
+      if (state.status === "done") {
+        if (source === "camera" && column === 4 && now - doneAt > 1500) resetGame();
+        return true;
+      }
+      laneFlash[column] = now;
+      if (state.status === "idle") {
+        startGame(now);
+        return true;
+      }
+      const result = RhythmGame.hit(state, column, now, offsets[source]);
+      if (result.kind === "perfect" || result.kind === "good") {
+        deltas[source].push(result.delta);
+        recentDeltas.push(result.delta);
+        if (recentDeltas.length > 12) recentDeltas.shift();
+        effects.push({ column: column, kind: result.kind, at: now });
+        showJudge(result.kind, result.delta);
+        hitSound(column, result.kind);
+      }
+      if (state.status === "done") finishGame();
+      return true;
+    }
+
+    window.onKeyInput = (column) => press(column, "camera");
+
+    function loop() {
+      const now = performance.now();
+      if (state.status === "running") {
+        const missed = RhythmGame.update(state, now);
+        if (missed.length) showJudge("miss", 0);
+        if (state.status === "done") finishGame();
+      }
+      draw(now);
+      renderHud(now);
+      requestAnimationFrame(loop);
+    }
+
+    function average(list) {
+      if (!list.length) return 0;
+      return list.reduce((sum, value) => sum + value, 0) / list.length;
+    }
+
+    // Each source's mean error is folded into its offset so the next run lines up with the beat.
+    function timingAdvice() {
+      const parts = [];
+      const next = {};
+      ["camera", "keyboard"].forEach((source) => {
+        const list = deltas[source];
+        if (list.length < 3) return;
+        const mean = Math.round(average(list));
+        const name = source === "camera" ? "카메라" : "키보드";
+        if (Math.abs(mean) < 20) {
+          parts.push(name + " 입력은 박자와 잘 맞습니다 (평균 " + (mean >= 0 ? "+" : "") + mean + "ms).");
+          return;
+        }
+        const target = Math.max(-offsetLimit, Math.min(offsetLimit, Math.round((offsets[source] + mean) / 10) * 10));
+        parts.push(name + " 입력이 평균 " + Math.abs(mean) + "ms " + (mean > 0 ? "늦습니다" : "빠릅니다") + ". 보정값 " + offsets[source] + "ms에서 " + target + "ms를 추천합니다.");
+        if (target !== offsets[source]) next[source] = target;
+      });
+      return { text: parts.join(" "), next: Object.keys(next).length ? next : null };
+    }
+
+    function finishGame() {
+      if (finalized) return;
+      finalized = true;
+      doneAt = performance.now();
+      stopBeats();
+      const result = RhythmGame.summary(state);
+      const outcome = RhythmGame.updateBest(currentBest(), result.score);
+      if (studentId) myBest = outcome.best;
+      else if (outcome.improved) localStorage.setItem(bestKey, String(outcome.best));
+      setText(els.rGrade, result.grade);
+      setText(els.rScore, result.score.toLocaleString("ko-KR") + " / " + RhythmGame.maxScore(state).toLocaleString("ko-KR"));
+      setText(els.rAccuracy, percent(result.accuracy));
+      setText(els.rCombo, result.maxCombo + " / " + result.notes);
+      setText(els.rCounts, result.perfect + " / " + result.good + " / " + result.miss);
+      setText(els.rStray, result.stray);
+      setText(els.rBest, outcome.best.toLocaleString("ko-KR"));
+      setText(els.rNote, outcome.improved && result.score > 0 ? "최고 점수를 갱신했습니다." : "");
+      const advice = timingAdvice();
+      suggestion = advice.next;
+      setText(els.rTiming, advice.text);
+      els.rApply.hidden = !suggestion;
+      els.result.hidden = false;
+      submitResult(result);
+    }
+
+    function resetGame() {
+      stopBeats();
+      finalized = false;
+      deltas = { camera: [], keyboard: [] };
+      recentDeltas = [];
+      effects = [];
+      judge = null;
+      laneFlash = [0, 0, 0, 0, 0];
+      suggestion = null;
+      state = RhythmGame.createState();
+      els.result.hidden = true;
+      els.rSave.textContent = "";
+      els.rRetry.hidden = true;
+      els.rApply.hidden = true;
+    }
+
+    function typingInField(target) {
+      return target instanceof HTMLElement && (target.matches("input:not([type=checkbox]), select, textarea") || target.isContentEditable);
+    }
+
+    document.addEventListener("pointerdown", unlockAudio);
+    document.addEventListener("keydown", (event) => {
+      unlockAudio();
+      if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (typingInField(event.target)) return;
+      const startKey = event.key === "Enter" || event.key === " ";
+      if (state.status === "done") {
+        if (startKey && performance.now() - doneAt > 300) {
+          event.preventDefault();
+          resetGame();
+        }
+        return;
+      }
+      if (startKey) {
+        event.preventDefault();
+        if (state.status === "idle") startGame(performance.now());
+        return;
+      }
+      const column = keyColumns[event.key.length === 1 ? event.key.toLowerCase() : event.key] || codeColumns[event.code];
+      if (!column) return;
+      event.preventDefault();
+      press(column, "keyboard");
+    });
+
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden || state.status !== "running") return;
+      resetGame();
+      notice = "화면을 벗어나서 게임을 중단했습니다. 아무 칸이나 누르면 다시 시작합니다.";
+    });
+
+    document.querySelectorAll("[data-offset]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const source = button.dataset.offset;
+        setOffset(source, offsets[source] + Number(button.dataset.step));
+        button.blur();
+      });
+    });
+
+    els.sound.checked = localStorage.getItem(soundKey) !== "off";
+    els.sound.addEventListener("change", () => {
+      localStorage.setItem(soundKey, els.sound.checked ? "on" : "off");
+      if (els.sound.checked) unlockAudio();
+      else stopBeats();
+      els.sound.blur();
+    });
+
+    els.restart.addEventListener("click", () => {
+      resetGame();
+      els.restart.blur();
+    });
+
+    els.rApply.addEventListener("click", () => {
+      if (!suggestion) return;
+      Object.keys(suggestion).forEach((source) => setOffset(source, suggestion[source]));
+      const applied = Object.keys(suggestion).map((source) => (source === "camera" ? "카메라 " : "키보드 ") + suggestion[source] + "ms").join(", ");
+      suggestion = null;
+      els.rApply.hidden = true;
+      els.rTiming.textContent = "보정값을 적용했습니다: " + applied + ".";
+      els.rApply.blur();
+    });
+
+    window.addEventListener("resize", () => draw(performance.now()));
+
+    async function api(path, options) {
+      const response = await fetch(path, options);
+      if (!response.ok) throw new Error("http " + response.status);
+      return response.json();
+    }
+
+    function listItem(values, className) {
+      const item = document.createElement("li");
+      if (className) item.className = className;
+      values.forEach((value, index) => {
+        const cell = document.createElement("span");
+        cell.textContent = value;
+        if (index > 0 && index < values.length - 1) cell.className = "dim";
+        item.append(cell);
+      });
+      return item;
+    }
+
+    function formatTime(value) {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return "";
+      return date.toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false });
+    }
+
+    async function refreshBoard() {
+      try {
+        const query = "/api/rhythm/leaderboard?limit=10" + (studentId ? "&me=" + encodeURIComponent(studentId) : "");
+        const data = await api(query);
+        els.board.replaceChildren();
+        data.leaderboard.forEach((row) => {
+          els.board.append(listItem([row.rank + "위", row.student, percent(row.accuracy), row.best.toLocaleString("ko-KR") + "점"], row.mine ? "mine" : ""));
+        });
+        els.boardNote.textContent = data.leaderboard.length ? "" : "저장된 기록이 없습니다.";
+      } catch (error) {
+        els.board.replaceChildren();
+        els.boardNote.textContent = "기록 서버에 연결하지 못했습니다. server.py로 서버를 실행해야 합니다.";
+      }
+    }
+
+    async function refreshMine() {
+      els.myRecords.replaceChildren();
+      if (!studentId) {
+        myBest = 0;
+        els.mineSummary.textContent = "학번을 입력하면 기록이 보입니다.";
+        return;
+      }
+      try {
+        const data = await api("/api/rhythm/records?limit=5&student=" + encodeURIComponent(studentId));
+        myBest = data.best;
+        els.mineSummary.textContent = data.plays
+          ? "최고 " + data.best.toLocaleString("ko-KR") + "점, 순위 " + data.rank + "위, " + data.plays + "회 플레이"
+          : "저장된 기록이 없습니다.";
+        data.records.forEach((row) => {
+          els.myRecords.append(listItem([formatTime(row.created_at), percent(row.accuracy), row.score.toLocaleString("ko-KR") + "점"]));
+        });
+      } catch (error) {
+        els.mineSummary.textContent = "기록 서버에 연결하지 못했습니다.";
+      }
+    }
+
+    function setStudent(value) {
+      studentId = value;
+      if (value) localStorage.setItem(studentKey, value);
+      else localStorage.removeItem(studentKey);
+      els.studentInput.value = value;
+      els.studentNote.textContent = value
+        ? "학번 " + value + "로 결과를 저장합니다."
+        : "학번이 없으면 결과를 저장하지 않습니다.";
+      myBest = 0;
+      refreshMine();
+      refreshBoard();
+    }
+
+    async function sendRecord(record) {
+      els.rRetry.hidden = true;
+      els.rSave.textContent = "저장 중";
+      try {
+        const result = await api("/api/rhythm/records", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(record)
+        });
+        pendingRecord = null;
+        els.rSave.textContent = "저장했습니다. 학번 " + record.student_id + ", 순위 " + result.rank + "위, 최고 " + result.best.toLocaleString("ko-KR") + "점";
+        if (record.student_id === studentId) myBest = result.best;
+        refreshMine();
+        refreshBoard();
+      } catch (error) {
+        pendingRecord = record;
+        els.rSave.textContent = "저장하지 못했습니다. 기록 서버를 확인하세요.";
+        els.rRetry.hidden = false;
+      }
+    }
+
+    function submitResult(result) {
+      if (!studentId) {
+        els.rSave.textContent = "학번이 없어 기록을 저장하지 않았습니다.";
+        els.rRetry.hidden = true;
+        return;
+      }
+      sendRecord({
+        student_id: studentId,
+        perfect: result.perfect,
+        good: result.good,
+        miss: result.miss,
+        max_combo: result.maxCombo,
+        duration_ms: result.durationMs
+      });
+    }
+
+    els.rRetry.addEventListener("click", () => {
+      if (pendingRecord) sendRecord(pendingRecord);
+    });
+
+    els.studentForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const value = els.studentInput.value.trim();
+      if (!studentPattern.test(value)) {
+        els.studentNote.textContent = "학번은 숫자 4자리에서 12자리여야 합니다.";
+        return;
+      }
+      setStudent(value);
+      els.studentInput.blur();
+    });
+
+    els.studentClear.addEventListener("click", () => {
+      setStudent("");
+      els.studentClear.blur();
+    });
+
+    function overheadViews() {
+      return cameraViews.filter((entry) => !entry.isPress());
+    }
+
+    function chosenViewId() {
+      const saved = localStorage.getItem(viewKey);
+      if (saved === "none") return "";
+      const list = overheadViews();
+      if (saved && list.some((entry) => entry.deviceId === saved)) return saved;
+      if (saved) return "";
+      return list.length ? list[0].deviceId : "";
+    }
+
+    function rebuildCameraOptions() {
+      const list = overheadViews();
+      els.viewSelect.replaceChildren();
+      const none = document.createElement("option");
+      none.value = "";
+      none.textContent = "표시 안 함";
+      els.viewSelect.append(none);
+      list.forEach((entry, index) => {
+        const option = document.createElement("option");
+        option.value = entry.deviceId;
+        option.textContent = "위쪽 카메라 " + (index + 1) + ": " + entry.name;
+        els.viewSelect.append(option);
+      });
+      els.viewSelect.value = chosenViewId();
+    }
+
+    window.onCameraList = rebuildCameraOptions;
+
+    els.viewSelect.addEventListener("change", () => {
+      localStorage.setItem(viewKey, els.viewSelect.value || "none");
+      els.viewSelect.blur();
+    });
+
+    function drawMirror() {
+      const id = chosenViewId();
+      const entry = id ? cameraViews.find((item) => item.deviceId === id && !item.isPress()) : null;
+      if (!entry || !entry.preview.width || !entry.preview.height) {
+        els.viewCanvas.hidden = true;
+        els.viewEmpty.hidden = false;
+        els.viewEmpty.textContent = !cameraViews.length ? "카메라를 불러오는 중" : id ? "프레임을 기다리는 중" : "표시 안 함";
+        return;
+      }
+      const width = Math.min(640, entry.preview.width);
+      const height = Math.max(1, Math.round(entry.preview.height * width / entry.preview.width));
+      if (els.viewCanvas.width !== width || els.viewCanvas.height !== height) {
+        els.viewCanvas.width = width;
+        els.viewCanvas.height = height;
+      }
+      const mirror = els.viewCanvas.getContext("2d");
+      mirror.drawImage(entry.preview, 0, 0, width, height);
+      if (entry.overlay.width) mirror.drawImage(entry.overlay, 0, 0, width, height);
+      if (entry.skeleton.width) mirror.drawImage(entry.skeleton, 0, 0, width, height);
+      els.viewCanvas.hidden = false;
+      els.viewEmpty.hidden = true;
+    }
+
+    setInterval(drawMirror, 40);
+
+    setOffset("camera", offsets.camera);
+    setOffset("keyboard", offsets.keyboard);
+    resetGame();
+    const savedStudent = localStorage.getItem(studentKey) || "";
+    setStudent(studentPattern.test(savedStudent) ? savedStudent : "");
+    requestAnimationFrame(loop);
+    startEngine();
+  </script>
+</body>
+</html>
