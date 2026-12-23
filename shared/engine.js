@@ -128,44 +128,48 @@ function bindHandWorker(worker, kind) {
 bindHandWorker(pressWorker, "press");
 bindHandWorker(aimWorker, "aim");
 
-function voteAim(now) {
-  if (primaryCameraId && primaryCameraId !== pressCameraId) {
-    const primaryReport = aimReports.get(primaryCameraId);
-    if (primaryReport && now - primaryReport.t <= 600 && primaryReport.column >= 1 && primaryReport.column <= 4) {
-      return primaryReport.column;
-    }
-  }
-  const counts = [0, 0, 0, 0, 0];
-  let fresh = 0;
-  let newest = null;
+const AIM_WINDOW_MS = 900;
+
+// Sums weighted votes across all overhead cameras that currently detect a hand (missing skeletons contribute 0).
+function voteAimSummary(now) {
+  const scores = [0, 0, 0, 0, 0];
+  const latest = [0, 0, 0, 0, 0];
+  let activeCameras = 0;
+  let totalWeight = 0;
   aimReports.forEach((report, deviceId) => {
     if (deviceId === pressCameraId) return;
-    if (now - report.t > 600) return;
+    if (now - report.t > AIM_WINDOW_MS) return;
     if (report.column < 1 || report.column > 4) return;
-    counts[report.column] += 1;
-    fresh += 1;
-    if (!newest || report.t > newest.t) newest = report;
+    const weight = (primaryCameraId && deviceId === primaryCameraId) ? 2 : 1;
+    scores[report.column] += weight;
+    if (report.t > latest[report.column]) latest[report.column] = report.t;
+    activeCameras += 1;
+    totalWeight += weight;
   });
   let best = 0;
-  let bestCount = 0;
+  let bestScore = 0;
   for (let column = 1; column <= 4; column += 1) {
-    if (counts[column] > bestCount) {
+    if (scores[column] > bestScore) {
       best = column;
-      bestCount = counts[column];
+      bestScore = scores[column];
+    } else if (scores[column] > 0 && scores[column] === bestScore) {
+      if (column === aimedColumn) best = column;
+      else if (best !== aimedColumn && latest[column] > latest[best]) best = column;
     }
   }
-  if (bestCount >= 2) return best;
-  if (fresh === 1 && newest) return newest.column;
-  if (fresh > 1 && aimedColumn && counts[aimedColumn] > 0) return aimedColumn;
-  if (newest) return newest.column;
-  return 0;
+  return { column: best, score: bestScore, activeCameras: activeCameras, totalWeight: totalWeight };
+}
+
+function voteAim(now) {
+  return voteAimSummary(now).column;
 }
 
 function noteAim(deviceId, column) {
-  aimReports.set(deviceId, { column: column, t: performance.now() });
-  const voted = voteAim(performance.now());
+  const now = performance.now();
+  aimReports.set(deviceId, { column: column, t: now });
+  const voted = voteAim(now);
   if (!voted) return;
-  aimStamp = performance.now();
+  aimStamp = now;
   setAim(voted);
 }
 
@@ -189,20 +193,25 @@ function pumpPress() {
 function pumpAim() {
   if (!aimReady || aimBusy) return;
   const now = performance.now();
-  const ready = handSlots.filter((item) => !item.isPress() && now - item.last > 40 && item.frameGen !== item.sentGen);
+  const grid = $("grid");
+  const inStore = Boolean(grid && grid.closest && grid.closest(".cam-store"));
+  const ready = handSlots.filter((item) => {
+    if (item.isPress()) return false;
+    if (inStore && !item.info().ready) return false;
+    return now - item.last > 40 && item.frameGen !== item.sentGen;
+  });
   if (ready.length === 0) return;
   aimCursor += 1;
-  const primarySlot = primaryCameraId ? ready.find((item) => item.isPrimary()) : null;
+  // Prioritize cameras that currently see a hand; only favor primary when it also sees a hand.
+  const live = ready.filter((item) => item.sawHand && now - item.sawAt < AIM_WINDOW_MS);
+  const primaryLive = primaryCameraId ? live.find((item) => item.isPrimary()) : null;
   let slot;
-  if (primarySlot && (ready.length === 1 || aimCursor % 3 !== 0)) {
-    slot = primarySlot;
+  if (primaryLive && (live.length === 1 || aimCursor % 3 === 1)) {
+    slot = primaryLive;
+  } else if (live.length && aimCursor % 3 !== 0) {
+    slot = live.reduce((best, item) => item.last < best.last ? item : best);
   } else {
-    let pool = ready;
-    if (aimCursor % 3 !== 0) {
-      const live = ready.filter((item) => item.sawHand && now - item.sawAt < 800);
-      if (live.length) pool = live;
-    }
-    slot = pool.reduce((best, item) => item.last < best.last ? item : best);
+    slot = ready.reduce((best, item) => item.last < best.last ? item : best);
   }
   aimBusy = true;
   if (!slot.capture(aimWorker, 256)) aimBusy = false;
@@ -231,11 +240,10 @@ function explainInput() {
   const ready = overhead.filter((item) => item.info().ready).length;
   const primarySlot = overhead.find((item) => item.isPrimary());
   parts.push("위쪽 칸 설정 " + ready + "/" + overhead.length + (primarySlot ? " (기준 캠 지정)" : ""));
-  let fresh = 0;
-  aimReports.forEach((report) => {
-    if (now - report.t < 600 && report.column) fresh += 1;
-  });
-  parts.push("최근 칸 표 " + fresh);
+  const vote = voteAimSummary(now);
+  parts.push(vote.column
+    ? "칸 합산 " + keyName(vote.column) + " (" + vote.activeCameras + "대 인식, " + vote.score + "/" + vote.totalWeight + "표)"
+    : "칸 합산 없음 (인식 0대)");
   parts.push("손 인식 " + (pressReady ? "눌림 켜짐" : "눌림 꺼짐") + ", " + (aimReady ? "위쪽 켜짐" : "위쪽 꺼짐"));
   if (pressSlot) {
     const age = diag.pressAt ? Math.round(now - diag.pressAt) : -1;
@@ -788,6 +796,7 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
   let activeColumn = 0;
   let handLandmarks = null;
   let pressPrev = null;
+  let pressPrevAt = 0;
   let pressSeen = 0;
   let pressDown = false;
   let lastPressAt = 0;
@@ -931,7 +940,10 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
       pressLive.updatedAt = now;
       if (!landmarks || platePoints.length < 4) {
         diag.press = !landmarks ? "손이 안 보임" : "눌림판 점이 " + platePoints.length + "/4";
-        if (pressDown && now - pressSeen > 400) pressDown = false;
+        if (now - pressSeen > 350) {
+          pressDown = false;
+          pressPrev = null;
+        }
         pressLive.hasHand = false;
         pressLive.inRange = false;
         pressLive.depth = null;
@@ -944,12 +956,13 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
         const tip = landmarks[8];
         const depth = plateDepth(platePoints, tip);
         const inRange = inPlateSpan(platePoints, tip, depth);
-        const dy = pressPrev ? tip.y - pressPrev.y : 0;
+        const prevFresh = pressPrev && (now - pressPrevAt <= 350);
+        const dy = prevFresh ? tip.y - pressPrev.y : 0;
         const column = voteAim(now) || aimedColumn;
         const colOffset = column >= 1 && column <= 4 ? (pressCal.columnOffsets[column - 1] || 0) : 0;
         const effPress = pressCal.pressDepth + colOffset;
         const effRelease = pressCal.releaseDepth + colOffset;
-        const dropping = pressCal.minDrop <= 0 ? true : (dy >= pressCal.minDrop && dy < 0.25);
+        const dropping = pressCal.minDrop <= 0 ? true : (dy >= pressCal.minDrop && dy < 0.45);
         const cooled = (now - lastPressAt) >= pressCal.cooldownMs;
         pressSeen = now;
         diag.press = (inRange ? "판 안" : "판 밖") + ", 깊이 " + depth.toFixed(2) + " (기준 " + effPress.toFixed(2) + "), 하강 " + dy.toFixed(3) + (pressDown ? ", 눌림 유지" : "");
@@ -967,6 +980,7 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
           pressDown = false;
         }
         pressPrev = { x: tip.x, y: tip.y };
+        pressPrevAt = now;
         pressLive.hasHand = true;
         pressLive.inRange = inRange;
         pressLive.depth = depth;
@@ -982,9 +996,9 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
       return;
     }
     if (!landmarks || points.length !== 4 || !regions) {
-      if (!landmarks) {
-        activeColumn = 0;
-      }
+      activeColumn = 0;
+      handSlot.sawHand = false;
+      noteAim(deviceId, 0);
       placeOverlay();
       updateReadout();
       return;
