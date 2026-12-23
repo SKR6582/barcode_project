@@ -119,57 +119,149 @@
       background: #3d3d3d;
       border-color: #aaa;
     }
-    #examples {
-      margin: 0 0 16px;
+    #calibration {
+      margin: 0 0 18px;
+      padding: 14px;
+      background: #181a21;
+      border: 1px solid #2e3240;
+      border-radius: 10px;
+      max-width: 960px;
     }
-    #examples h2 {
+    #calibration h2 {
       margin: 0 0 8px;
       font-size: 16px;
       font-weight: 600;
     }
-    #example-note {
-      margin: 0 0 8px;
+    #cal-note {
+      margin: 0 0 12px;
       color: #aaa;
       font-size: 13px;
     }
-    .example-grid {
+    .cal-live {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 10px;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      color: #ccc;
+    }
+    .cal-live strong {
+      color: #fff;
+    }
+    .cal-meter {
+      position: relative;
+      height: 28px;
+      margin-bottom: 14px;
+      background: #0e1015;
+      border: 1px solid #353948;
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .cal-meter .zone {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      background: rgba(229, 100, 106, 0.16);
+    }
+    .cal-meter .mark {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+    }
+    .cal-meter .mark.release {
+      background: #5fd38a;
+    }
+    .cal-meter .mark.press {
+      background: #e5646a;
+    }
+    .cal-meter .finger {
+      position: absolute;
+      top: 4px;
+      bottom: 4px;
+      width: 8px;
+      margin-left: -4px;
+      border-radius: 4px;
+      background: #5fd38a;
+    }
+    .cal-meter .finger.down {
+      background: #e5646a;
+    }
+    .cal-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 14px;
+    }
+    .cal-actions button.primary {
+      background: #2457a6;
+      border-color: #4aa3ff;
+      color: #fff;
+    }
+    .cal-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-      gap: 12px;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 10px 16px;
+      margin-bottom: 14px;
     }
-    .example-card {
-      background: #1c1c1c;
-      padding: 8px;
+    .cal-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 6px 8px;
+      align-items: center;
+      font-size: 13px;
     }
-    .example-card h3 {
-      margin: 0 0 8px;
-      font-size: 14px;
+    .cal-row output {
+      font-variant-numeric: tabular-nums;
+      color: #fff;
       font-weight: 600;
     }
-    .example-pair {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-    .example-slot img,
-    .example-slot .empty {
-      display: block;
-      width: 100%;
-      aspect-ratio: 4 / 3;
-      background: #000;
-      object-fit: contain;
-    }
-    .example-slot .empty {
+    .cal-control {
+      grid-column: 1 / -1;
       display: flex;
       align-items: center;
-      justify-content: center;
-      color: #777;
+      gap: 6px;
+    }
+    .cal-control input[type="range"] {
+      flex: 1;
+      min-width: 0;
+    }
+    .cal-control button {
+      padding: 3px 8px;
       font-size: 12px;
     }
-    .example-slot p {
-      margin: 4px 0;
-      color: #aaa;
+    .cal-cols {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .cal-col {
+      padding: 8px;
+      background: #12141a;
+      border: 1px solid #2b2f3d;
+      border-radius: 8px;
       font-size: 12px;
+    }
+    .cal-col header {
+      display: flex;
+      justify-content: space-between;
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+    .cal-col .col-btns {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+    }
+    .cal-col button {
+      padding: 3px 7px;
+      font-size: 12px;
+    }
+    @media (max-width: 720px) {
+      .cal-cols {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
     }
     canvas.overlay {
       position: absolute;
@@ -214,112 +306,294 @@
   <p id="input-log"></p>
   <div id="input-digit"></div>
   <button id="clear-input" type="button">입력 지우기</button>
-  <section id="examples">
-    <h2>예시</h2>
-    <p id="example-note">눌림 감지 카메라에서 해당 칸의 손 모습을 찍습니다.</p>
-    <div class="example-grid" id="example-grid"></div>
+  <section id="calibration">
+    <h2>눌림 높이 보정</h2>
+    <p id="cal-note">눌림 감지 카메라에 4점을 찍은 뒤 공중·눌림 높이를 측정하거나 기준선을 직접 조절하세요. 값이 클수록 손가락을 더 아래로 내려야 눌립니다.</p>
+    <div class="cal-live">
+      <span>현재 깊이: <strong id="cal-depth">-</strong></span>
+      <span>상태: <strong id="cal-state">대기</strong></span>
+      <span>하강 속도: <strong id="cal-dy">0.000</strong></span>
+      <span>감지 칸: <strong id="cal-col">-</strong></span>
+    </div>
+    <div class="cal-meter" id="cal-meter" aria-label="실시간 눌림 깊이 게이지">
+      <div class="zone" id="cal-zone"></div>
+      <div class="mark release" id="cal-mark-release" title="뗌 기준선"></div>
+      <div class="mark press" id="cal-mark-press" title="눌림 기준선"></div>
+      <div class="finger" id="cal-finger" hidden></div>
+    </div>
+    <div class="cal-actions">
+      <button type="button" class="primary" id="cal-measure-air">공중 높이 측정</button>
+      <button type="button" class="primary" id="cal-measure-down">눌림 높이 측정</button>
+      <button type="button" id="cal-reset">보정 초기화</button>
+    </div>
+    <div class="cal-grid">
+      <div class="cal-row">
+        <label for="cal-press">눌림 기준 높이 (빨간선)</label>
+        <output id="cal-press-out">0.12</output>
+        <div class="cal-control">
+          <button type="button" data-cal="pressDepth" data-step="-0.02">-</button>
+          <input id="cal-press" type="range" min="-0.30" max="1.20" step="0.01" value="0.12">
+          <button type="button" data-cal="pressDepth" data-step="0.02">+</button>
+        </div>
+      </div>
+      <div class="cal-row">
+        <label for="cal-release">뗌 기준 높이 (초록선)</label>
+        <output id="cal-release-out">0.02</output>
+        <div class="cal-control">
+          <button type="button" data-cal="releaseDepth" data-step="-0.02">-</button>
+          <input id="cal-release" type="range" min="-0.40" max="1.18" step="0.01" value="0.02">
+          <button type="button" data-cal="releaseDepth" data-step="0.02">+</button>
+        </div>
+      </div>
+      <div class="cal-row">
+        <label for="cal-drop">최소 하강 속도 (0이면 높이만 판정)</label>
+        <output id="cal-drop-out">0.008</output>
+        <div class="cal-control">
+          <button type="button" data-cal="minDrop" data-step="-0.002">-</button>
+          <input id="cal-drop" type="range" min="0" max="0.040" step="0.001" value="0.008">
+          <button type="button" data-cal="minDrop" data-step="0.002">+</button>
+        </div>
+      </div>
+      <div class="cal-row">
+        <label for="cal-cooldown">중복 입력 방지 (ms)</label>
+        <output id="cal-cooldown-out">120ms</output>
+        <div class="cal-control">
+          <button type="button" data-cal="cooldownMs" data-step="-20">-</button>
+          <input id="cal-cooldown" type="range" min="0" max="400" step="10" value="120">
+          <button type="button" data-cal="cooldownMs" data-step="20">+</button>
+        </div>
+      </div>
+    </div>
+    <div class="cal-cols" id="cal-cols"></div>
   </section>
   <div class="grid" id="grid"></div>
-  <script src="/shared/engine.js?v=32"></script>
+  <script src="/shared/engine.js?v=33"></script>
   <script>
-    const exampleKey = "press-examples";
-    const exampleKinds = [["air", "공중"], ["down", "눌림"]];
+    localStorage.removeItem("press-examples");
 
-    function loadExamples() {
-      try {
-        const saved = JSON.parse(localStorage.getItem(exampleKey) || "null");
-        if (!saved || typeof saved !== "object") return {};
-        return saved;
-      } catch (error) {
-        return {};
-      }
+    const METER_MIN = -0.3;
+    const METER_MAX = 1.2;
+    const calEls = {
+      note: document.getElementById("cal-note"),
+      depth: document.getElementById("cal-depth"),
+      state: document.getElementById("cal-state"),
+      dy: document.getElementById("cal-dy"),
+      col: document.getElementById("cal-col"),
+      zone: document.getElementById("cal-zone"),
+      markRelease: document.getElementById("cal-mark-release"),
+      markPress: document.getElementById("cal-mark-press"),
+      finger: document.getElementById("cal-finger"),
+      measureAir: document.getElementById("cal-measure-air"),
+      measureDown: document.getElementById("cal-measure-down"),
+      reset: document.getElementById("cal-reset"),
+      press: document.getElementById("cal-press"),
+      pressOut: document.getElementById("cal-press-out"),
+      release: document.getElementById("cal-release"),
+      releaseOut: document.getElementById("cal-release-out"),
+      drop: document.getElementById("cal-drop"),
+      dropOut: document.getElementById("cal-drop-out"),
+      cooldown: document.getElementById("cal-cooldown"),
+      cooldownOut: document.getElementById("cal-cooldown-out"),
+      cols: document.getElementById("cal-cols")
+    };
+
+    let lastTelemetry = null;
+    let sampling = null;
+
+    function meterPct(value) {
+      const ratio = (value - METER_MIN) / (METER_MAX - METER_MIN);
+      return Math.max(0, Math.min(100, ratio * 100)) + "%";
     }
 
-    function saveExamples(data) {
-      localStorage.setItem(exampleKey, JSON.stringify(data));
+    function formatSigned(value) {
+      return (value >= 0 ? "+" : "") + value.toFixed(2);
     }
 
-    function pressPreview() {
-      const figure = document.querySelector("figure.press");
-      if (!figure) return null;
-      const preview = figure.querySelector("canvas.preview");
-      if (!preview || !preview.width || !preview.height) return null;
-      return {
-        preview: preview,
-        overlay: figure.querySelector("canvas.overlay"),
-        skeleton: figure.querySelector("canvas.skeleton")
-      };
-    }
+    function renderCalControls() {
+      const cal = getPressCalibration();
+      calEls.press.value = cal.pressDepth.toFixed(2);
+      calEls.pressOut.textContent = cal.pressDepth.toFixed(2);
+      calEls.release.value = cal.releaseDepth.toFixed(2);
+      calEls.releaseOut.textContent = cal.releaseDepth.toFixed(2);
+      calEls.drop.value = cal.minDrop.toFixed(3);
+      calEls.dropOut.textContent = cal.minDrop.toFixed(3);
+      calEls.cooldown.value = String(cal.cooldownMs);
+      calEls.cooldownOut.textContent = cal.cooldownMs + "ms";
 
-    function shotFromPress() {
-      const layers = pressPreview();
-      if (!layers) return "";
-      const width = 320;
-      const height = Math.max(1, Math.round(layers.preview.height * width / layers.preview.width));
-      const shot = document.createElement("canvas");
-      shot.width = width;
-      shot.height = height;
-      const context = shot.getContext("2d");
-      context.drawImage(layers.preview, 0, 0, width, height);
-      if (layers.overlay && layers.overlay.width) context.drawImage(layers.overlay, 0, 0, width, height);
-      if (layers.skeleton && layers.skeleton.width) context.drawImage(layers.skeleton, 0, 0, width, height);
-      return shot.toDataURL("image/jpeg", 0.72);
-    }
+      const pressPos = Math.max(0, Math.min(100, ((cal.pressDepth - METER_MIN) / (METER_MAX - METER_MIN)) * 100));
+      calEls.zone.style.left = pressPos + "%";
+      calEls.zone.style.width = (100 - pressPos) + "%";
+      calEls.markRelease.style.left = meterPct(cal.releaseDepth);
+      calEls.markPress.style.left = meterPct(cal.pressDepth);
 
-    function renderExamples() {
-      const data = loadExamples();
-      const grid = document.getElementById("example-grid");
-      grid.textContent = "";
-      for (let column = 1; column <= 4; column += 1) {
-        const card = document.createElement("article");
-        const title = document.createElement("h3");
-        const pair = document.createElement("div");
-        card.className = "example-card";
-        pair.className = "example-pair";
-        title.textContent = keyName(column);
-        exampleKinds.forEach((kind) => {
-          const slot = document.createElement("div");
-          const label = document.createElement("p");
-          const stored = data[String(column)] && data[String(column)][kind[0]];
-          const button = document.createElement("button");
-          slot.className = "example-slot";
-          label.textContent = kind[1];
-          button.type = "button";
-          button.textContent = "찍기";
-          if (stored) {
-            const image = document.createElement("img");
-            image.alt = keyName(column) + " " + kind[1];
-            image.src = stored;
-            slot.append(image);
-          } else {
-            const empty = document.createElement("div");
-            empty.className = "empty";
-            empty.textContent = "없음";
-            slot.append(empty);
-          }
-          button.addEventListener("click", () => {
-            const note = document.getElementById("example-note");
-            const image = shotFromPress();
-            if (!image) {
-              note.textContent = "눌림 감지 카메라를 고르고 화면이 나온 뒤에 찍습니다.";
-              return;
-            }
-            const next = loadExamples();
-            next[String(column)] = next[String(column)] || {};
-            next[String(column)][kind[0]] = image;
-            saveExamples(next);
-            note.textContent = keyName(column) + " " + kind[1] + " 예시를 저장했습니다.";
-            renderExamples();
-          });
-          slot.append(label, button);
-          pair.append(slot);
+      calEls.cols.replaceChildren();
+      for (let index = 0; index < 4; index += 1) {
+        const column = index + 1;
+        const card = document.createElement("div");
+        const header = document.createElement("header");
+        const name = document.createElement("span");
+        const value = document.createElement("span");
+        const btns = document.createElement("div");
+        const minus = document.createElement("button");
+        const plus = document.createElement("button");
+        const fit = document.createElement("button");
+        card.className = "cal-col";
+        name.textContent = keyName(column);
+        name.style.color = COLUMN_COLORS[index];
+        value.textContent = formatSigned(cal.columnOffsets[index]);
+        header.append(name, value);
+        btns.className = "col-btns";
+        minus.type = "button";
+        plus.type = "button";
+        fit.type = "button";
+        minus.textContent = "-0.02";
+        plus.textContent = "+0.02";
+        fit.textContent = "현재 높이";
+        minus.addEventListener("click", () => {
+          const next = getPressCalibration().columnOffsets;
+          next[index] = next[index] - 0.02;
+          savePressCalibration({ columnOffsets: next });
+          renderCalControls();
         });
-        card.append(title, pair);
-        grid.append(card);
+        plus.addEventListener("click", () => {
+          const next = getPressCalibration().columnOffsets;
+          next[index] = next[index] + 0.02;
+          savePressCalibration({ columnOffsets: next });
+          renderCalControls();
+        });
+        fit.addEventListener("click", () => {
+          if (!lastTelemetry || !lastTelemetry.hasHand || lastTelemetry.depth === null) {
+            calEls.note.textContent = "눌림 감지 카메라에 손가락이 보일 때 눌러 주세요.";
+            return;
+          }
+          const current = getPressCalibration();
+          const next = current.columnOffsets;
+          next[index] = lastTelemetry.depth - current.pressDepth;
+          const updated = savePressCalibration({ columnOffsets: next });
+          calEls.note.textContent = keyName(column) + " 오프셋을 " + formatSigned(updated.columnOffsets[index]) + "로 맞췄습니다.";
+          renderCalControls();
+        });
+        btns.append(minus, plus, fit);
+        card.append(header, btns);
+        calEls.cols.append(card);
       }
     }
 
-    renderExamples();
+    function startMeasure(kind) {
+      if (sampling) return;
+      if (!lastTelemetry || !lastTelemetry.plateReady) {
+        calEls.note.textContent = "먼저 눌림 감지 카메라를 선택하고 4점을 찍어 주세요.";
+        return;
+      }
+      const label = kind === "air" ? "공중" : "눌림";
+      sampling = { kind: kind, values: [] };
+      calEls.measureAir.disabled = true;
+      calEls.measureDown.disabled = true;
+      calEls.note.textContent = label + " 높이 측정 중 (0.6초간 손가락을 유지하세요)...";
+      window.setTimeout(() => {
+        const current = sampling;
+        sampling = null;
+        calEls.measureAir.disabled = false;
+        calEls.measureDown.disabled = false;
+        if (!current || !current.values.length) {
+          calEls.note.textContent = "손가락이 감지되지 않아 " + label + " 높이를 측정하지 못했습니다.";
+          return;
+        }
+        const avg = current.values.reduce((sum, v) => sum + v, 0) / current.values.length;
+        const patch = kind === "air" ? { airSample: avg } : { downSample: avg };
+        let updated = savePressCalibration(patch);
+        if (updated.airSample !== null && updated.downSample !== null) {
+          const gap = updated.downSample - updated.airSample;
+          if (gap < 0.04) {
+            calEls.note.textContent = "눌림 높이(" + updated.downSample.toFixed(2) + ")가 공중 높이(" + updated.airSample.toFixed(2) + ")보다 충분히 아래가 아닙니다. 카메라 상하 반전이나 자세를 확인하세요.";
+          } else {
+            const pressDepth = updated.airSample + gap * 0.65;
+            const releaseDepth = updated.airSample + gap * 0.30;
+            updated = savePressCalibration({ pressDepth: pressDepth, releaseDepth: releaseDepth });
+            calEls.note.textContent = "자동 보정 완료: 공중 " + updated.airSample.toFixed(2) + ", 눌림 " + updated.downSample.toFixed(2) + " -> 눌림선 " + updated.pressDepth.toFixed(2) + ", 뗌선 " + updated.releaseDepth.toFixed(2);
+          }
+        } else {
+          calEls.note.textContent = label + " 높이 " + avg.toFixed(2) + " 측정됨. 이어서 " + (kind === "air" ? "눌림" : "공중") + " 높이를 측정하세요.";
+        }
+        renderCalControls();
+      }, 600);
+    }
+
+    window.onPressTelemetry = (info) => {
+      lastTelemetry = info;
+      if (sampling && info.hasHand && info.depth !== null) {
+        sampling.values.push(info.depth);
+      }
+      if (!info.hasCamera) {
+        calEls.depth.textContent = "-";
+        calEls.state.textContent = "눌림 카메라 미선택";
+        calEls.dy.textContent = "0.000";
+        calEls.col.textContent = "-";
+        calEls.finger.hidden = true;
+        return;
+      }
+      if (!info.plateReady) {
+        calEls.depth.textContent = "-";
+        calEls.state.textContent = "눌림판 4점 필요";
+        calEls.dy.textContent = "0.000";
+        calEls.col.textContent = info.column ? keyName(info.column) : "-";
+        calEls.finger.hidden = true;
+        return;
+      }
+      calEls.col.textContent = info.column ? keyName(info.column) : "-";
+      if (!info.hasHand || info.depth === null) {
+        calEls.depth.textContent = "-";
+        calEls.state.textContent = "손 없음";
+        calEls.dy.textContent = "0.000";
+        calEls.finger.hidden = true;
+        return;
+      }
+      calEls.depth.textContent = info.depth.toFixed(2);
+      calEls.state.textContent = info.down ? "눌림" : (info.inRange ? "공중" : "판 밖");
+      calEls.dy.textContent = info.dy.toFixed(3);
+      calEls.finger.hidden = false;
+      calEls.finger.style.left = meterPct(info.depth);
+      calEls.finger.classList.toggle("down", info.down);
+    };
+
+    calEls.press.addEventListener("input", () => {
+      savePressCalibration({ pressDepth: Number(calEls.press.value) });
+      renderCalControls();
+    });
+    calEls.release.addEventListener("input", () => {
+      savePressCalibration({ releaseDepth: Number(calEls.release.value) });
+      renderCalControls();
+    });
+    calEls.drop.addEventListener("input", () => {
+      savePressCalibration({ minDrop: Number(calEls.drop.value) });
+      renderCalControls();
+    });
+    calEls.cooldown.addEventListener("input", () => {
+      savePressCalibration({ cooldownMs: Number(calEls.cooldown.value) });
+      renderCalControls();
+    });
+
+    document.querySelectorAll("[data-cal]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const key = button.dataset.cal;
+        const step = Number(button.dataset.step);
+        const current = getPressCalibration();
+        const patch = {};
+        patch[key] = current[key] + step;
+        savePressCalibration(patch);
+        renderCalControls();
+      });
+    });
+
+    calEls.measureAir.addEventListener("click", () => startMeasure("air"));
+    calEls.measureDown.addEventListener("click", () => startMeasure("down"));
+    calEls.reset.addEventListener("click", () => {
+      resetPressCalibration();
+      calEls.note.textContent = "눌림 높이 보정을 기본값으로 되돌렸습니다.";
+      renderCalControls();
+    });
+
+    renderCalControls();
 
     document.getElementById("clear-input").addEventListener("click", () => {
       document.getElementById("input-log").textContent = "";

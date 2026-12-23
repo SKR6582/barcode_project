@@ -20,6 +20,7 @@ const storagePrefix = "camera-orientation:";
 const pointPrefix = "camera-points:";
 const platePrefix = "camera-plate:";
 const pressKey = "press-camera";
+const pressCalKey = "press-calibration";
 const disabledKey = "disabled-cameras";
 const includeBuiltinKey = "include-builtin-cameras";
 let pressCameraId = localStorage.getItem(pressKey) || "";
@@ -27,6 +28,29 @@ let aimedColumn = 0;
 let aimStamp = 0;
 const pressWatchers = [];
 const aimWatchers = [];
+const calWatchers = [];
+const PRESS_CAL_DEFAULTS = {
+  pressDepth: 0.12,
+  releaseDepth: 0.02,
+  minDrop: 0.008,
+  cooldownMs: 120,
+  airSample: null,
+  downSample: null,
+  columnOffsets: [0, 0, 0, 0]
+};
+const pressLive = {
+  hasCamera: false,
+  plateReady: false,
+  hasHand: false,
+  inRange: false,
+  depth: null,
+  dy: 0,
+  down: false,
+  column: 0,
+  effectivePress: PRESS_CAL_DEFAULTS.pressDepth,
+  effectiveRelease: PRESS_CAL_DEFAULTS.releaseDepth,
+  updatedAt: 0
+};
 const handEdges = [
   [0, 1], [1, 2], [2, 3], [3, 4],
   [0, 5], [5, 6], [6, 7], [7, 8],
@@ -346,7 +370,78 @@ function selectPressCamera(deviceId) {
   pressCameraId = pressCameraId === deviceId ? "" : deviceId;
   if (pressCameraId) localStorage.setItem(pressKey, pressCameraId);
   else localStorage.removeItem(pressKey);
+  pressLive.hasCamera = Boolean(pressCameraId);
   pressWatchers.forEach((update) => update());
+}
+
+function clampNum(value, low, high) {
+  const num = Number(value);
+  if (!Number.isFinite(num)) return low;
+  return Math.min(high, Math.max(low, num));
+}
+
+function normalizePressCal(raw) {
+  const src = raw && typeof raw === "object" ? raw : {};
+  const pressDepth = Math.round(clampNum(src.pressDepth !== undefined ? src.pressDepth : PRESS_CAL_DEFAULTS.pressDepth, -0.3, 1.2) * 100) / 100;
+  const rawRelease = src.releaseDepth !== undefined ? src.releaseDepth : PRESS_CAL_DEFAULTS.releaseDepth;
+  const releaseDepth = Math.round(clampNum(rawRelease, -0.4, pressDepth - 0.02) * 100) / 100;
+  const minDrop = Math.round(clampNum(src.minDrop !== undefined ? src.minDrop : PRESS_CAL_DEFAULTS.minDrop, 0, 0.05) * 1000) / 1000;
+  const cooldownMs = Math.round(clampNum(src.cooldownMs !== undefined ? src.cooldownMs : PRESS_CAL_DEFAULTS.cooldownMs, 0, 400));
+  const airSample = Number.isFinite(Number(src.airSample)) && src.airSample !== null ? Math.round(Number(src.airSample) * 100) / 100 : null;
+  const downSample = Number.isFinite(Number(src.downSample)) && src.downSample !== null ? Math.round(Number(src.downSample) * 100) / 100 : null;
+  const offsets = Array.isArray(src.columnOffsets) ? src.columnOffsets : PRESS_CAL_DEFAULTS.columnOffsets;
+  const columnOffsets = [0, 1, 2, 3].map((i) => Math.round(clampNum(offsets[i] !== undefined ? offsets[i] : 0, -0.3, 0.3) * 100) / 100);
+  return {
+    pressDepth: pressDepth,
+    releaseDepth: releaseDepth,
+    minDrop: minDrop,
+    cooldownMs: cooldownMs,
+    airSample: airSample,
+    downSample: downSample,
+    columnOffsets: columnOffsets
+  };
+}
+
+function loadPressCalibration() {
+  try {
+    return normalizePressCal(JSON.parse(localStorage.getItem(pressCalKey) || "null"));
+  } catch (error) {
+    return normalizePressCal(null);
+  }
+}
+
+let pressCal = loadPressCalibration();
+
+function getPressCalibration() {
+  return {
+    pressDepth: pressCal.pressDepth,
+    releaseDepth: pressCal.releaseDepth,
+    minDrop: pressCal.minDrop,
+    cooldownMs: pressCal.cooldownMs,
+    airSample: pressCal.airSample,
+    downSample: pressCal.downSample,
+    columnOffsets: pressCal.columnOffsets.slice()
+  };
+}
+
+function savePressCalibration(patch) {
+  pressCal = normalizePressCal(Object.assign({}, pressCal, patch || {}));
+  localStorage.setItem(pressCalKey, JSON.stringify(pressCal));
+  calWatchers.forEach((update) => update());
+  return getPressCalibration();
+}
+
+function resetPressCalibration() {
+  pressCal = normalizePressCal(null);
+  localStorage.removeItem(pressCalKey);
+  calWatchers.forEach((update) => update());
+  return getPressCalibration();
+}
+
+function emitPressTelemetry() {
+  if (typeof window.onPressTelemetry === "function") {
+    window.onPressTelemetry(Object.assign({}, pressLive));
+  }
 }
 
 function solveLinear(matrix, values) {
@@ -438,6 +533,19 @@ function plateDepth(plate, tip) {
   return (tip.y - top) / height;
 }
 
+function inPlateSpan(plate, tip, depth) {
+  const minX = Math.min(plate[0].x, plate[1].x, plate[2].x, plate[3].x) - 0.03;
+  const maxX = Math.max(plate[0].x, plate[1].x, plate[2].x, plate[3].x) + 0.03;
+  return tip.x >= minX && tip.x <= maxX && depth >= -0.6 && depth <= 1.6;
+}
+
+function lerpPoint(start, end, ratio) {
+  return {
+    x: start.x + (end.x - start.x) * ratio,
+    y: start.y + (end.y - start.y) * ratio
+  };
+}
+
 function columnInRegions(regions, x, y) {
   if (!regions) return 0;
   for (let index = 0; index < regions.length; index += 1) {
@@ -509,7 +617,7 @@ function drawPointOverlay(canvas, points, regions, activeColumn) {
   });
 }
 
-function drawPlateOverlay(canvas, plate) {
+function drawPlateOverlay(canvas, plate, cal) {
   const context = canvas.getContext("2d");
   context.clearRect(0, 0, canvas.width, canvas.height);
   if (!plate.length) return;
@@ -530,8 +638,34 @@ function drawPlateOverlay(canvas, plate) {
   if (plate.length === 4) context.closePath();
   context.stroke();
   if (plate.length === 4) {
-    context.fillStyle = "rgba(255,255,255,0.16)";
+    context.fillStyle = "rgba(255,255,255,0.12)";
     context.fill();
+    const activeCal = cal || pressCal;
+    const drawDepthLine = (depthVal, color, dashed, label) => {
+      const left = lerpPoint(plate[0], plate[3], depthVal);
+      const right = lerpPoint(plate[1], plate[2], depthVal);
+      context.save();
+      context.strokeStyle = color;
+      context.lineWidth = Math.max(2, canvas.width / 240);
+      if (dashed) context.setLineDash([8, 6]);
+      context.beginPath();
+      context.moveTo(scaleX(left.x), scaleY(left.y));
+      context.lineTo(scaleX(right.x), scaleY(right.y));
+      context.stroke();
+      context.setLineDash([]);
+      context.font = "600 " + Math.max(12, Math.round(canvas.height / 24)) + "px sans-serif";
+      context.textAlign = "left";
+      const tx = Math.min(canvas.width - 42, scaleX(right.x) + 6);
+      const ty = Math.max(12, Math.min(canvas.height - 12, scaleY(right.y)));
+      context.lineWidth = 3;
+      context.strokeStyle = "rgba(0,0,0,0.85)";
+      context.strokeText(label, tx, ty);
+      context.fillStyle = color;
+      context.fillText(label, tx, ty);
+      context.restore();
+    };
+    drawDepthLine(activeCal.releaseDepth, "#5fd38a", true, "뗌");
+    drawDepthLine(activeCal.pressDepth, "#e5646a", false, "눌림");
   }
   const radius = Math.max(8, canvas.width / 80);
   plate.forEach((point, index) => {
@@ -609,6 +743,7 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
   let pressPrev = null;
   let pressSeen = 0;
   let pressDown = false;
+  let lastPressAt = 0;
   let laidWidth = 0;
   let laidHeight = 0;
   let overlayKey = "";
@@ -702,15 +837,26 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
     const selected = pressCameraId === deviceId;
     if (!shouldDrawVisuals()) return;
     const nextKey = selected
-      ? "plate:" + platePoints.length
+      ? "plate:" + platePoints.length + ":" + pressCal.pressDepth + ":" + pressCal.releaseDepth
       : "pts:" + points.length + ":" + (regions ? 1 : 0) + ":" + activeColumn;
     if (forceStatic || nextKey !== overlayKey) {
       overlayKey = nextKey;
-      if (selected) drawPlateOverlay(overlay, platePoints);
+      if (selected) drawPlateOverlay(overlay, platePoints, pressCal);
       else drawPointOverlay(overlay, points, regions, activeColumn);
     }
     if (!inStore || window.activeMirrorId === deviceId || window.activeMirrorId === undefined) {
       drawSkeleton(skeleton, handLandmarks);
+      if (selected && handLandmarks && handLandmarks[8]) {
+        const tip = handLandmarks[8];
+        const ctx = skeleton.getContext("2d");
+        ctx.beginPath();
+        ctx.arc(tip.x * skeleton.width, tip.y * skeleton.height, Math.max(6, skeleton.width / 90), 0, Math.PI * 2);
+        ctx.fillStyle = pressDown ? "#e5646a" : "#5fd38a";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+      }
     }
   }
 
@@ -728,21 +874,38 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
     if (!running) return;
     handLandmarks = landmarks;
     if (pressCameraId === deviceId) {
-      diag.pressAt = performance.now();
+      const now = performance.now();
+      diag.pressAt = now;
+      pressLive.hasCamera = true;
+      pressLive.plateReady = platePoints.length === 4;
+      pressLive.updatedAt = now;
       if (!landmarks || platePoints.length < 4) {
         diag.press = !landmarks ? "손이 안 보임" : "눌림판 점이 " + platePoints.length + "/4";
-        if (pressDown && performance.now() - pressSeen > 400) pressDown = false;
+        if (pressDown && now - pressSeen > 400) pressDown = false;
+        pressLive.hasHand = false;
+        pressLive.inRange = false;
+        pressLive.depth = null;
+        pressLive.dy = 0;
+        pressLive.down = pressDown;
+        pressLive.column = voteAim(now) || aimedColumn;
+        pressLive.effectivePress = pressCal.pressDepth;
+        pressLive.effectiveRelease = pressCal.releaseDepth;
       } else {
         const tip = landmarks[8];
         const depth = plateDepth(platePoints, tip);
-        const inside = pointInPolygon(tip, platePoints);
+        const inRange = inPlateSpan(platePoints, tip, depth);
         const dy = pressPrev ? tip.y - pressPrev.y : 0;
-        const dropping = dy > 0.008 && dy < 0.25;
-        pressSeen = performance.now();
-        diag.press = (inside ? "판 안" : "판 밖") + ", 깊이 " + depth.toFixed(2) + ", 아래 이동 " + dy.toFixed(3) + (pressDown ? ", 눌림 유지" : "");
-        if (!pressDown && inside && depth > 0.12 && dropping) {
+        const column = voteAim(now) || aimedColumn;
+        const colOffset = column >= 1 && column <= 4 ? (pressCal.columnOffsets[column - 1] || 0) : 0;
+        const effPress = pressCal.pressDepth + colOffset;
+        const effRelease = pressCal.releaseDepth + colOffset;
+        const dropping = pressCal.minDrop <= 0 ? true : (dy >= pressCal.minDrop && dy < 0.25);
+        const cooled = (now - lastPressAt) >= pressCal.cooldownMs;
+        pressSeen = now;
+        diag.press = (inRange ? "판 안" : "판 밖") + ", 깊이 " + depth.toFixed(2) + " (기준 " + effPress.toFixed(2) + "), 하강 " + dy.toFixed(3) + (pressDown ? ", 눌림 유지" : "");
+        if (!pressDown && inRange && depth >= effPress && dropping && cooled) {
           pressDown = true;
-          const column = voteAim(pressSeen) || aimedColumn;
+          lastPressAt = now;
           if (column) {
             emitTestInput(column);
             diag.press += ", 입력 " + keyName(column);
@@ -750,11 +913,20 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
             $("input-last").textContent = "위치 없음";
             diag.press += ", 위쪽 카메라가 칸을 못 잡음";
           }
-        } else if (pressDown && (!inside || depth < 0.02)) {
+        } else if (pressDown && (!inRange || depth <= effRelease)) {
           pressDown = false;
         }
         pressPrev = { x: tip.x, y: tip.y };
+        pressLive.hasHand = true;
+        pressLive.inRange = inRange;
+        pressLive.depth = depth;
+        pressLive.dy = dy;
+        pressLive.down = pressDown;
+        pressLive.column = column;
+        pressLive.effectivePress = effPress;
+        pressLive.effectiveRelease = effRelease;
       }
+      emitPressTelemetry();
       placeOverlay();
       updateReadout();
       return;
@@ -995,6 +1167,10 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
   if (!inStore) {
     new ResizeObserver(() => placeOverlay(true)).observe(view);
   }
+  const onCalChange = () => {
+    if (pressCameraId === deviceId) placeOverlay(true);
+  };
+  calWatchers.push(onCalChange);
   aimWatchers.push(updateReadout);
   rebuildMapper();
 
@@ -1002,6 +1178,8 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
     running = false;
     if (reader) reader.cancel().catch(() => {});
     handHandlers.delete(deviceId);
+    const calIndex = calWatchers.indexOf(onCalChange);
+    if (calIndex >= 0) calWatchers.splice(calIndex, 1);
     const slotIndex = handSlots.indexOf(handSlot);
     if (slotIndex >= 0) handSlots.splice(slotIndex, 1);
     const viewIndex = cameraViews.indexOf(viewEntry);
@@ -1065,6 +1243,7 @@ async function main() {
   grid.replaceChildren();
   pressWatchers.length = 0;
   aimWatchers.length = 0;
+  calWatchers.length = 0;
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     status.textContent = "이 브라우저는 카메라 접근을 지원하지 않습니다.";
