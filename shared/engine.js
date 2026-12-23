@@ -20,13 +20,16 @@ const storagePrefix = "camera-orientation:";
 const pointPrefix = "camera-points:";
 const platePrefix = "camera-plate:";
 const pressKey = "press-camera";
+const primaryKey = "primary-camera";
 const pressCalKey = "press-calibration";
 const disabledKey = "disabled-cameras";
 const includeBuiltinKey = "include-builtin-cameras";
 let pressCameraId = localStorage.getItem(pressKey) || "";
+let primaryCameraId = localStorage.getItem(primaryKey) || "";
 let aimedColumn = 0;
 let aimStamp = 0;
 const pressWatchers = [];
+const primaryWatchers = [];
 const aimWatchers = [];
 const calWatchers = [];
 const PRESS_CAL_DEFAULTS = {
@@ -126,10 +129,17 @@ bindHandWorker(pressWorker, "press");
 bindHandWorker(aimWorker, "aim");
 
 function voteAim(now) {
+  if (primaryCameraId && primaryCameraId !== pressCameraId) {
+    const primaryReport = aimReports.get(primaryCameraId);
+    if (primaryReport && now - primaryReport.t <= 600 && primaryReport.column >= 1 && primaryReport.column <= 4) {
+      return primaryReport.column;
+    }
+  }
   const counts = [0, 0, 0, 0, 0];
   let fresh = 0;
   let newest = null;
-  aimReports.forEach((report) => {
+  aimReports.forEach((report, deviceId) => {
+    if (deviceId === pressCameraId) return;
     if (now - report.t > 600) return;
     if (report.column < 1 || report.column > 4) return;
     counts[report.column] += 1;
@@ -179,15 +189,21 @@ function pumpPress() {
 function pumpAim() {
   if (!aimReady || aimBusy) return;
   const now = performance.now();
-  const ready = handSlots.filter((item) => !item.isPress() && now - item.last > 50 && item.frameGen !== item.sentGen);
+  const ready = handSlots.filter((item) => !item.isPress() && now - item.last > 40 && item.frameGen !== item.sentGen);
   if (ready.length === 0) return;
   aimCursor += 1;
-  let pool = ready;
-  if (aimCursor % 3 !== 0) {
-    const live = ready.filter((item) => item.sawHand && now - item.sawAt < 800);
-    if (live.length) pool = live;
+  const primarySlot = primaryCameraId ? ready.find((item) => item.isPrimary()) : null;
+  let slot;
+  if (primarySlot && (ready.length === 1 || aimCursor % 3 !== 0)) {
+    slot = primarySlot;
+  } else {
+    let pool = ready;
+    if (aimCursor % 3 !== 0) {
+      const live = ready.filter((item) => item.sawHand && now - item.sawAt < 800);
+      if (live.length) pool = live;
+    }
+    slot = pool.reduce((best, item) => item.last < best.last ? item : best);
   }
-  const slot = pool.reduce((best, item) => item.last < best.last ? item : best);
   aimBusy = true;
   if (!slot.capture(aimWorker, 256)) aimBusy = false;
 }
@@ -213,7 +229,8 @@ function explainInput() {
     parts.push("눌림판 " + pressSlot.info().plate + "/4");
   }
   const ready = overhead.filter((item) => item.info().ready).length;
-  parts.push("위쪽 칸 설정 " + ready + "/" + overhead.length);
+  const primarySlot = overhead.find((item) => item.isPrimary());
+  parts.push("위쪽 칸 설정 " + ready + "/" + overhead.length + (primarySlot ? " (기준 캠 지정)" : ""));
   let fresh = 0;
   aimReports.forEach((report) => {
     if (now - report.t < 600 && report.column) fresh += 1;
@@ -274,6 +291,7 @@ function setCameraDisabled(deviceId, disabled) {
   if (disabled) {
     next.add(deviceId);
     if (pressCameraId === deviceId) selectPressCamera(deviceId);
+    if (primaryCameraId === deviceId) selectPrimaryCamera(deviceId);
   } else {
     next.delete(deviceId);
   }
@@ -368,10 +386,36 @@ function savePlate(deviceId, plate) {
 
 function selectPressCamera(deviceId) {
   pressCameraId = pressCameraId === deviceId ? "" : deviceId;
-  if (pressCameraId) localStorage.setItem(pressKey, pressCameraId);
-  else localStorage.removeItem(pressKey);
+  if (pressCameraId) {
+    localStorage.setItem(pressKey, pressCameraId);
+    if (primaryCameraId === pressCameraId) {
+      primaryCameraId = "";
+      localStorage.removeItem(primaryKey);
+    }
+  } else {
+    localStorage.removeItem(pressKey);
+  }
   pressLive.hasCamera = Boolean(pressCameraId);
   pressWatchers.forEach((update) => update());
+  primaryWatchers.forEach((update) => update());
+  if (typeof window.onCameraList === "function") window.onCameraList();
+}
+
+function selectPrimaryCamera(deviceId) {
+  primaryCameraId = primaryCameraId === deviceId ? "" : deviceId;
+  if (primaryCameraId) {
+    localStorage.setItem(primaryKey, primaryCameraId);
+    if (pressCameraId === primaryCameraId) {
+      pressCameraId = "";
+      localStorage.removeItem(pressKey);
+      pressLive.hasCamera = false;
+    }
+  } else {
+    localStorage.removeItem(primaryKey);
+  }
+  primaryWatchers.forEach((update) => update());
+  pressWatchers.forEach((update) => update());
+  if (typeof window.onCameraList === "function") window.onCameraList();
 }
 
 function clampNum(value, low, high) {
@@ -725,6 +769,9 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
     isPress() {
       return pressCameraId === deviceId;
     },
+    isPrimary() {
+      return primaryCameraId === deviceId;
+    },
     get name() {
       const caption = figure.querySelector("figcaption");
       return caption ? caption.textContent : deviceId;
@@ -769,7 +816,9 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
   function updateReadout() {
     if (inStore) return;
     const selected = pressCameraId === deviceId;
+    const primary = primaryCameraId === deviceId;
     figure.classList.toggle("press", selected);
+    figure.classList.toggle("primary", primary);
     if (selected) {
       if (platePoints.length < 4) {
         readout.textContent = orientationText(state) + ", 눌림판 " + platePoints.length + "/4";
@@ -779,6 +828,7 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
       return;
     }
     const parts = [orientationText(state)];
+    if (primary) parts.push("기준 캠");
     if (points.length < 4) parts.push("점 " + points.length + "/4");
     else if (!regions) parts.push("영역 오류");
     else if (activeColumn) parts.push(keyName(activeColumn));
@@ -957,6 +1007,9 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
     isPress() {
       return pressCameraId === deviceId;
     },
+    isPrimary() {
+      return primaryCameraId === deviceId;
+    },
     info() {
       return { plate: platePoints.length, ready: points.length === 4 && Boolean(regions) };
     },
@@ -1091,6 +1144,7 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
   const flipYButton = document.createElement("button");
   const resetButton = document.createElement("button");
   const clearButton = document.createElement("button");
+  const primaryButton = document.createElement("button");
   const pressButton = document.createElement("button");
   const disableButton = document.createElement("button");
   turnLeft.type = "button";
@@ -1099,6 +1153,7 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
   flipYButton.type = "button";
   resetButton.type = "button";
   clearButton.type = "button";
+  primaryButton.type = "button";
   pressButton.type = "button";
   disableButton.type = "button";
   turnLeft.textContent = "왼쪽 90도";
@@ -1107,10 +1162,12 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
   flipYButton.textContent = "상하 반전";
   resetButton.textContent = "초기화";
   clearButton.textContent = pressCameraId === deviceId ? "눌림판 지우기" : "점 지우기";
+  primaryButton.textContent = "기준 캠";
   pressButton.textContent = "눌림 감지";
   disableButton.textContent = "사용 안 함";
   flipXButton.setAttribute("aria-pressed", String(state.flipX));
   flipYButton.setAttribute("aria-pressed", String(state.flipY));
+  primaryButton.setAttribute("aria-pressed", String(primaryCameraId === deviceId));
   pressButton.setAttribute("aria-pressed", String(pressCameraId === deviceId));
   turnLeft.addEventListener("click", () => {
     state.quarter = (state.quarter + 3) % 4;
@@ -1149,6 +1206,9 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
     placeOverlay(true);
     updateReadout();
   });
+  primaryButton.addEventListener("click", () => {
+    selectPrimaryCamera(deviceId);
+  });
   pressButton.addEventListener("click", () => {
     selectPressCamera(deviceId);
   });
@@ -1156,7 +1216,11 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
     setCameraDisabled(deviceId, true);
     main();
   });
-  controls.append(turnLeft, turnRight, flipXButton, flipYButton, resetButton, clearButton, pressButton, disableButton);
+  controls.append(turnLeft, turnRight, flipXButton, flipYButton, resetButton, clearButton, primaryButton, pressButton, disableButton);
+  primaryWatchers.push(() => {
+    primaryButton.setAttribute("aria-pressed", String(primaryCameraId === deviceId));
+    updateReadout();
+  });
   pressWatchers.push(() => {
     pressButton.setAttribute("aria-pressed", String(pressCameraId === deviceId));
     clearButton.textContent = pressCameraId === deviceId ? "눌림판 지우기" : "점 지우기";
@@ -1242,6 +1306,7 @@ async function main() {
   if (oldBuiltinToggle) oldBuiltinToggle.remove();
   grid.replaceChildren();
   pressWatchers.length = 0;
+  primaryWatchers.length = 0;
   aimWatchers.length = 0;
   calWatchers.length = 0;
 

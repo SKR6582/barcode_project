@@ -679,7 +679,7 @@
   <div class="cam-store" aria-hidden="true"><div class="grid" id="grid"></div></div>
 
   <script src="/rhythm/core.js?v=2"></script>
-  <script src="/shared/engine.js?v=33"></script>
+  <script src="/shared/engine.js?v=34"></script>
   <script>
     const bestKey = "rhythm-best";
     const legacyStudentKey = "student-id";
@@ -1471,6 +1471,8 @@
       const list = overheadViews();
       if (saved && list.some((entry) => entry.deviceId === saved)) return saved;
       if (saved) return "";
+      const primary = list.find((entry) => entry.isPrimary && entry.isPrimary());
+      if (primary) return primary.deviceId;
       return list.length ? list[0].deviceId : "";
     }
 
@@ -1484,7 +1486,8 @@
       list.forEach((entry, index) => {
         const option = document.createElement("option");
         option.value = entry.deviceId;
-        option.textContent = "위쪽 카메라 " + (index + 1) + ": " + entry.name;
+        const tag = entry.isPrimary && entry.isPrimary() ? " (기준)" : "";
+        option.textContent = "위쪽 카메라 " + (index + 1) + tag + ": " + entry.name;
         els.viewSelect.append(option);
       });
       els.viewSelect.value = chosenViewId();

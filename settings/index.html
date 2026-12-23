@@ -70,7 +70,10 @@
       background: #1c1c1c;
     }
     figure.press {
-      outline: 1px solid #888;
+      outline: 2px solid #e5646a;
+    }
+    figure.primary {
+      outline: 2px solid #4aa3ff;
     }
     .view {
       position: relative;
@@ -299,7 +302,7 @@
   </nav>
   <h1>카메라 설정</h1>
   <p id="status">카메라 여는 중</p>
-  <p id="hint">위치 카메라는 네 점으로 칸을 나눕니다. 왼쪽부터 1, 2, 3이고, 오른쪽 끝 칸은 지우기입니다. 눌림 감지로 고른 카메라는 같은 네 점이 눌림판이 됩니다. 왼쪽 위, 오른쪽 위, 오른쪽 아래, 왼쪽 아래 순서입니다. 검지 끝이 눌림판 안에 들어가면 위쪽 카메라가 잡은 칸이 입력됩니다.</p>
+  <p id="hint">위치 카메라는 네 점으로 칸을 나눕니다. 왼쪽부터 1, 2, 3이고, 오른쪽 끝 칸은 지우기입니다. 기준 캠으로 지정한 위쪽 카메라의 칸 판정을 우선 사용합니다. 눌림 감지로 고른 카메라는 같은 네 점이 눌림판이 됩니다.</p>
   <p id="hand-status">손 인식 불러오는 중</p>
   <p id="input-last">입력 대기</p>
   <p id="input-why"></p>
@@ -367,7 +370,7 @@
     <div class="cal-cols" id="cal-cols"></div>
   </section>
   <div class="grid" id="grid"></div>
-  <script src="/shared/engine.js?v=33"></script>
+  <script src="/shared/engine.js?v=34"></script>
   <script>
     localStorage.removeItem("press-examples");
 
