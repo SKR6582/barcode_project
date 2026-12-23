@@ -24,7 +24,7 @@
       min-height: 100vh;
       background: var(--bg);
       color: var(--text);
-      font-family: system-ui, sans-serif;
+      font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "맑은 고딕", sans-serif;
     }
     [hidden] {
       display: none !important;
@@ -118,7 +118,7 @@
     }
     .field {
       position: relative;
-      height: max(420px, calc(100vh - 290px));
+      height: clamp(320px, calc(100vh - 230px), 680px);
       background: var(--panel);
       border: 1px solid var(--line);
       border-radius: 12px;
@@ -195,14 +195,48 @@
       font-size: 14px;
       cursor: pointer;
     }
-    .card .links {
-      margin-top: 8px;
+    .card button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    .card h2.head-row {
       display: flex;
+      align-items: center;
+      justify-content: space-between;
       gap: 8px;
     }
-    .card .links button {
-      padding: 4px 10px;
-      font-size: 12px;
+    .badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: #252834;
+      color: var(--dim);
+    }
+    .badge.saved {
+      background: color-mix(in srgb, var(--c2) 20%, #171920);
+      color: var(--c2);
+      border: 1px solid color-mix(in srgb, var(--c2) 45%, transparent);
+    }
+    .badge.practice {
+      background: color-mix(in srgb, var(--c3) 18%, #171920);
+      color: var(--c3);
+      border: 1px solid color-mix(in srgb, var(--c3) 45%, transparent);
+    }
+    .player-id {
+      font-size: 22px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      color: var(--text);
+    }
+    .player-id.dim {
+      font-size: 17px;
+      font-weight: 600;
+      color: var(--dim);
+    }
+    .card .full-btn {
+      width: 100%;
+      margin-top: 10px;
     }
     .offset {
       display: grid;
@@ -279,16 +313,21 @@
     .list .dim {
       color: var(--dim);
     }
-    .result {
+    .result,
+    .entry {
       position: fixed;
       inset: 0;
       z-index: 10;
       display: flex;
       align-items: center;
       justify-content: center;
-      background: rgba(5, 6, 8, 0.72);
+      background: rgba(5, 6, 8, 0.78);
     }
-    .result > div {
+    .entry {
+      z-index: 20;
+    }
+    .result > div,
+    .entry > div {
       width: min(460px, calc(100vw - 48px));
       max-height: calc(100vh - 48px);
       overflow: auto;
@@ -301,12 +340,69 @@
       display: flex;
       align-items: baseline;
       justify-content: space-between;
+      gap: 12px;
       margin: 0 0 16px;
       font-size: 20px;
+    }
+    .result h2 small {
+      margin-left: 8px;
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--dim);
+      font-variant-numeric: tabular-nums;
     }
     .result h2 b {
       font-size: 56px;
       line-height: 1;
+    }
+    .entry h2 {
+      margin: 0 0 8px;
+      font-size: 22px;
+    }
+    .entry p.desc {
+      margin: 0 0 16px;
+      color: var(--dim);
+      font-size: 14px;
+      line-height: 1.5;
+      word-break: keep-all;
+    }
+    .entry label {
+      display: block;
+      margin-bottom: 6px;
+      color: var(--dim);
+      font-size: 13px;
+    }
+    .entry input {
+      width: 100%;
+      padding: 12px 14px;
+      background: #0f1116;
+      color: var(--text);
+      border: 1px solid #3a3f4e;
+      border-radius: 10px;
+      font: inherit;
+      font-size: 24px;
+      font-weight: 700;
+      text-align: center;
+      letter-spacing: 0.04em;
+      font-variant-numeric: tabular-nums;
+    }
+    .entry input:focus {
+      outline: 2px solid var(--c1);
+      outline-offset: 0;
+      border-color: var(--c1);
+    }
+    .entry input.invalid {
+      border-color: var(--c4);
+      outline-color: var(--c4);
+    }
+    #entry-feedback {
+      min-height: 20px;
+      margin: 8px 0 14px;
+      color: var(--dim);
+      font-size: 13px;
+    }
+    #entry-feedback.error {
+      color: var(--c4);
     }
     .result dl {
       display: grid;
@@ -339,7 +435,8 @@
       min-height: 20px;
       color: var(--dim);
     }
-    .result button {
+    .result button,
+    .entry button {
       width: 100%;
       margin-bottom: 8px;
       padding: 12px;
@@ -349,7 +446,21 @@
       border-radius: 8px;
       font: inherit;
       font-size: 16px;
+      font-weight: 600;
       cursor: pointer;
+    }
+    .result button.primary,
+    .entry button.primary {
+      background: #2457a6;
+      border-color: var(--c1);
+      color: #ffffff;
+    }
+    .result button.ghost,
+    .entry button.ghost {
+      background: transparent;
+      border-color: var(--line);
+      color: var(--dim);
+      font-weight: 500;
     }
     .result p.keys {
       margin: 4px 0 0;
@@ -415,6 +526,31 @@
         justify-content: flex-start;
       }
     }
+    @media (max-height: 780px) {
+      .top {
+        padding-top: 10px;
+      }
+      .layout {
+        padding-top: 10px;
+        padding-bottom: 12px;
+        gap: 16px;
+      }
+      .score {
+        font-size: 48px;
+      }
+      .stats strong {
+        font-size: 22px;
+      }
+      .side {
+        gap: 8px;
+      }
+      .card {
+        padding: 10px 12px;
+      }
+      .mirror {
+        min-height: 92px;
+      }
+    }
   </style>
 </head>
 <body>
@@ -449,16 +585,10 @@
 
     <aside class="side">
       <section class="card">
-        <h2>참가자</h2>
-        <form id="student-form" autocomplete="off">
-          <label for="student-id">학번</label>
-          <div class="row">
-            <input id="student-id" name="student-id" inputmode="numeric" maxlength="12" placeholder="숫자 4자리에서 12자리">
-            <button type="submit">확인</button>
-          </div>
-        </form>
-        <p id="student-note">학번을 입력하면 결과가 저장됩니다.</p>
-        <div class="links"><button type="button" id="student-clear">학번 해제</button></div>
+        <h2 class="head-row"><span>참가자</span><span class="badge" id="student-badge">대기 중</span></h2>
+        <div class="player-id dim" id="student-current">학번 입력 대기</div>
+        <p id="student-note">게임 시작 전에 학번을 등록하면 결과가 저장됩니다.</p>
+        <button type="button" class="full-btn" id="student-change">참가자 변경</button>
       </section>
 
       <section class="card">
@@ -502,9 +632,25 @@
     </aside>
   </div>
 
+  <div class="entry" id="entry-modal">
+    <div>
+      <h2>참가자 학번 입력</h2>
+      <p class="desc">플레이 전에 학번을 등록하면 게임 종료 후 기록과 순위가 자동 저장됩니다.</p>
+      <form id="entry-form" autocomplete="off">
+        <label for="entry-id">학번 (숫자 4자리~12자리)</label>
+        <input id="entry-id" name="entry-id" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="12" placeholder="예: 20616">
+        <p id="entry-feedback">학번 숫자를 입력하고 시작 버튼을 누르세요.</p>
+        <button id="entry-submit" class="primary" type="submit">학번 등록하고 시작</button>
+        <button id="entry-resume" type="button" hidden></button>
+        <button id="entry-guest" class="ghost" type="button">기록 없이 연습하기</button>
+        <button id="entry-cancel" class="ghost" type="button" hidden>취소</button>
+      </form>
+    </div>
+  </div>
+
   <div class="result" id="g-result" hidden>
     <div>
-      <h2><span>결과</span><b id="r-grade">D</b></h2>
+      <h2><span>결과 <small id="r-player"></small></span><b id="r-grade">D</b></h2>
       <dl>
         <dt>점수</dt><dd id="r-score">0</dd>
         <dt>정확도</dt><dd id="r-accuracy">0%</dd>
@@ -518,8 +664,9 @@
       <button id="r-apply" type="button" hidden>추천 보정값 적용</button>
       <p id="r-save"></p>
       <button id="r-retry" type="button" hidden>저장 다시 시도</button>
-      <button id="g-restart" type="button">다시 하기</button>
-      <p class="keys">Enter, Space 또는 지우기 칸을 누르면 다시 시작합니다.</p>
+      <button id="g-restart" class="primary" type="button">같은 학번으로 다시 하기</button>
+      <button id="g-next-player" type="button">다음 참가자 (학번 변경)</button>
+      <p class="keys">Enter, Space 또는 지우기 칸을 누르면 같은 참가자로 다시 시작합니다.</p>
     </div>
   </div>
 
@@ -531,11 +678,12 @@
   </details>
   <div class="cam-store" aria-hidden="true"><div class="grid" id="grid"></div></div>
 
-  <script src="/rhythm/core.js?v=1"></script>
-  <script src="/shared/engine.js?v=31"></script>
+  <script src="/rhythm/core.js?v=2"></script>
+  <script src="/shared/engine.js?v=32"></script>
   <script>
     const bestKey = "rhythm-best";
-    const studentKey = "student-id";
+    const legacyStudentKey = "student-id";
+    const sessionStudentKey = "active-student-id";
     const viewKey = "game-view-camera";
     const soundKey = "rhythm-sound";
     const offsetKeys = { camera: "rhythm-offset-camera", keyboard: "rhythm-offset-keyboard" };
@@ -561,6 +709,7 @@
       bar: document.getElementById("g-bar"),
       message: document.getElementById("g-message"),
       result: document.getElementById("g-result"),
+      rPlayer: document.getElementById("r-player"),
       rGrade: document.getElementById("r-grade"),
       rScore: document.getElementById("r-score"),
       rAccuracy: document.getElementById("r-accuracy"),
@@ -574,10 +723,18 @@
       rSave: document.getElementById("r-save"),
       rRetry: document.getElementById("r-retry"),
       restart: document.getElementById("g-restart"),
-      studentForm: document.getElementById("student-form"),
-      studentInput: document.getElementById("student-id"),
+      nextPlayer: document.getElementById("g-next-player"),
+      entryModal: document.getElementById("entry-modal"),
+      entryForm: document.getElementById("entry-form"),
+      entryInput: document.getElementById("entry-id"),
+      entryFeedback: document.getElementById("entry-feedback"),
+      entryResume: document.getElementById("entry-resume"),
+      entryGuest: document.getElementById("entry-guest"),
+      entryCancel: document.getElementById("entry-cancel"),
+      studentBadge: document.getElementById("student-badge"),
+      studentCurrent: document.getElementById("student-current"),
       studentNote: document.getElementById("student-note"),
-      studentClear: document.getElementById("student-clear"),
+      studentChange: document.getElementById("student-change"),
       offsetCamera: document.getElementById("offset-camera"),
       offsetKeyboard: document.getElementById("offset-keyboard"),
       sound: document.getElementById("sound"),
@@ -607,6 +764,9 @@
     let notice = "";
     let suggestion = null;
     let studentId = "";
+    let playerConfirmed = false;
+    let entryOpen = true;
+    let readyAt = 0;
     let myBest = 0;
     let pendingRecord = null;
     let offsets = { camera: readOffset("camera"), keyboard: readOffset("keyboard") };
@@ -814,14 +974,15 @@
 
       drawMeter(width);
 
-      if (state.status === "idle") {
+      if (state.status === "idle" && !entryOpen) {
+        const who = studentId ? "참가자 " + studentId + " · " : "연습 모드 · ";
         context.fillStyle = "rgba(13,14,18,0.6)";
         context.fillRect(0, height * 0.38, width, 96);
         context.fillStyle = "#eceef3";
         context.textAlign = "center";
         context.textBaseline = "middle";
         context.font = "600 22px system-ui, sans-serif";
-        context.fillText("아무 칸이나 누르면 시작", width / 2, height * 0.38 + 34);
+        context.fillText(who + "아무 칸이나 누르면 시작", width / 2, height * 0.38 + 34);
         context.font = "400 14px system-ui, sans-serif";
         context.fillStyle = "#8a8f9c";
         context.fillText("블록이 아래 선에 닿을 때 같은 칸을 누르세요", width / 2, height * 0.38 + 66);
@@ -864,9 +1025,13 @@
       setText(els.best, currentBest().toLocaleString("ko-KR"));
       const progress = state.status === "idle" ? 0 : Math.min(1, RhythmGame.songTime(state, now) / state.endAt);
       els.bar.style.transform = "scaleX(" + progress.toFixed(4) + ")";
+      els.studentChange.disabled = state.status === "running";
       let message = "";
-      if (state.status === "idle") message = notice || "키보드는 1 2 3 4 (또는 D F J K), 카메라는 각 칸을 누릅니다. 노트 " + state.notes.length + "개, 약 " + Math.round(state.endAt / 1000) + "초.";
-      else if (state.status === "running") message = "빈 칸을 눌러도 점수는 깎이지 않지만 놓친 블록은 콤보가 끊깁니다.";
+      if (entryOpen) message = "먼저 참가자 학번을 입력하거나 연습 모드를 선택하세요.";
+      else if (state.status === "idle") {
+        const who = studentId ? "참가자 " + studentId + " 준비됨 — " : "연습 모드 (기록 미저장) — ";
+        message = notice || who + "키보드는 1 2 3 4 (또는 D F J K), 카메라는 각 칸을 누릅니다. 노트 " + state.notes.length + "개, 약 " + Math.round(state.endAt / 1000) + "초.";
+      } else if (state.status === "running") message = "빈 칸을 눌러도 점수는 깎이지 않지만 놓친 블록은 콤보가 끊깁니다.";
       setText(els.message, message);
     }
 
@@ -882,8 +1047,10 @@
       scheduleBeats(now);
     }
 
+    // Ignore camera and keyboard game inputs until the pre-game student modal is confirmed.
     function press(column, source) {
       const now = performance.now();
+      if (entryOpen || now < readyAt) return true;
       if (column < 1 || column > 4) return true;
       if (state.status === "done") {
         if (source === "camera" && column === 4 && now - doneAt > 1500) resetGame();
@@ -955,6 +1122,7 @@
       const outcome = RhythmGame.updateBest(currentBest(), result.score);
       if (studentId) myBest = outcome.best;
       else if (outcome.improved) localStorage.setItem(bestKey, String(outcome.best));
+      setText(els.rPlayer, studentId ? "학번 " + studentId : "연습 모드");
       setText(els.rGrade, result.grade);
       setText(els.rScore, result.score.toLocaleString("ko-KR") + " / " + RhythmGame.maxScore(state).toLocaleString("ko-KR"));
       setText(els.rAccuracy, percent(result.accuracy));
@@ -967,6 +1135,8 @@
       suggestion = advice.next;
       setText(els.rTiming, advice.text);
       els.rApply.hidden = !suggestion;
+      setText(els.restart, studentId ? "같은 학번(" + studentId + ")으로 다시 하기" : "연습 모드로 다시 하기");
+      setText(els.nextPlayer, studentId ? "다음 참가자 (학번 변경)" : "학번 등록하고 하기");
       els.result.hidden = false;
       submitResult(result);
     }
@@ -995,10 +1165,19 @@
     document.addEventListener("keydown", (event) => {
       unlockAudio();
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (entryOpen) {
+        if (event.key === "Escape" && !els.entryCancel.hidden) {
+          event.preventDefault();
+          closeEntryModal();
+        }
+        return;
+      }
       if (typingInField(event.target)) return;
+      const now = performance.now();
+      if (now < readyAt) return;
       const startKey = event.key === "Enter" || event.key === " ";
       if (state.status === "done") {
-        if (startKey && performance.now() - doneAt > 300) {
+        if (startKey && now - doneAt > 300) {
           event.preventDefault();
           resetGame();
         }
@@ -1006,7 +1185,7 @@
       }
       if (startKey) {
         event.preventDefault();
-        if (state.status === "idle") startGame(performance.now());
+        if (state.status === "idle") startGame(now);
         return;
       }
       const column = keyColumns[event.key.length === 1 ? event.key.toLowerCase() : event.key] || codeColumns[event.code];
@@ -1040,6 +1219,13 @@
     els.restart.addEventListener("click", () => {
       resetGame();
       els.restart.blur();
+    });
+
+    els.nextPlayer.addEventListener("click", () => {
+      sessionStorage.removeItem(sessionStudentKey);
+      resetGame();
+      applyStudent("", false);
+      openEntryModal(false);
     });
 
     els.rApply.addEventListener("click", () => {
@@ -1114,17 +1300,74 @@
       }
     }
 
-    function setStudent(value) {
+    function renderParticipantCard() {
+      if (!playerConfirmed) {
+        els.studentBadge.className = "badge";
+        els.studentBadge.textContent = "대기 중";
+        els.studentCurrent.className = "player-id dim";
+        els.studentCurrent.textContent = "학번 입력 대기";
+        els.studentNote.textContent = "게임 시작 전에 학번을 등록하면 결과가 저장됩니다.";
+        els.studentChange.textContent = "학번 입력";
+        return;
+      }
+      if (studentId) {
+        els.studentBadge.className = "badge saved";
+        els.studentBadge.textContent = "기록 저장";
+        els.studentCurrent.className = "player-id";
+        els.studentCurrent.textContent = "학번 " + studentId;
+        els.studentNote.textContent = "게임이 끝나면 이 학번으로 결과가 자동 저장됩니다.";
+        els.studentChange.textContent = "참가자 변경";
+        return;
+      }
+      els.studentBadge.className = "badge practice";
+      els.studentBadge.textContent = "연습 모드";
+      els.studentCurrent.className = "player-id dim";
+      els.studentCurrent.textContent = "기록 없이 연습";
+      els.studentNote.textContent = "연습 모드에서는 기록과 순위가 저장되지 않습니다.";
+      els.studentChange.textContent = "학번 등록하기";
+    }
+
+    function applyStudent(value, confirmed) {
       studentId = value;
-      if (value) localStorage.setItem(studentKey, value);
-      else localStorage.removeItem(studentKey);
-      els.studentInput.value = value;
-      els.studentNote.textContent = value
-        ? "학번 " + value + "로 결과를 저장합니다."
-        : "학번이 없으면 결과를 저장하지 않습니다.";
+      playerConfirmed = confirmed;
+      if (value) sessionStorage.setItem(sessionStudentKey, value);
+      else if (confirmed) sessionStorage.removeItem(sessionStudentKey);
+      renderParticipantCard();
       myBest = 0;
       refreshMine();
       refreshBoard();
+    }
+
+    function setEntryFeedback(text, isError) {
+      els.entryFeedback.textContent = text;
+      els.entryFeedback.classList.toggle("error", Boolean(isError));
+      els.entryInput.classList.toggle("invalid", Boolean(isError));
+    }
+
+    function openEntryModal(canCancel) {
+      if (state && state.status === "running") return;
+      entryOpen = true;
+      els.entryModal.hidden = false;
+      els.entryInput.value = "";
+      setEntryFeedback("학번 숫자를 입력하고 시작 버튼을 누르세요.", false);
+      const savedSession = sessionStorage.getItem(sessionStudentKey) || "";
+      if (studentPattern.test(savedSession) && (!canCancel || savedSession !== studentId)) {
+        els.entryResume.hidden = false;
+        els.entryResume.textContent = "현재 참가자(" + savedSession + ")로 계속하기";
+        els.entryResume.dataset.student = savedSession;
+      } else {
+        els.entryResume.hidden = true;
+        els.entryResume.dataset.student = "";
+      }
+      els.entryCancel.hidden = !canCancel;
+      window.setTimeout(() => els.entryInput.focus(), 0);
+    }
+
+    function closeEntryModal() {
+      entryOpen = false;
+      readyAt = performance.now() + 250;
+      els.entryModal.hidden = true;
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     }
 
     async function sendRecord(record) {
@@ -1150,7 +1393,7 @@
 
     function submitResult(result) {
       if (!studentId) {
-        els.rSave.textContent = "학번이 없어 기록을 저장하지 않았습니다.";
+        els.rSave.textContent = "연습 모드 — 학번 미등록으로 기록을 저장하지 않았습니다.";
         els.rRetry.hidden = true;
         return;
       }
@@ -1168,20 +1411,54 @@
       if (pendingRecord) sendRecord(pendingRecord);
     });
 
-    els.studentForm.addEventListener("submit", (event) => {
-      event.preventDefault();
-      const value = els.studentInput.value.trim();
-      if (!studentPattern.test(value)) {
-        els.studentNote.textContent = "학번은 숫자 4자리에서 12자리여야 합니다.";
+    els.entryInput.addEventListener("input", () => {
+      const raw = els.entryInput.value;
+      const digits = raw.replace(/[^0-9]/g, "").slice(0, 12);
+      if (digits !== raw) {
+        els.entryInput.value = digits;
+        setEntryFeedback("학번은 숫자만 입력할 수 있습니다.", false);
         return;
       }
-      setStudent(value);
-      els.studentInput.blur();
+      if (!digits) setEntryFeedback("학번 숫자를 입력하고 시작 버튼을 누르세요.", false);
+      else if (digits.length < 4) setEntryFeedback("숫자 4자리 이상 입력하세요. (" + digits.length + "/4)", false);
+      else setEntryFeedback("Enter 또는 시작 버튼을 누르면 학번 " + digits + "로 시작합니다.", false);
     });
 
-    els.studentClear.addEventListener("click", () => {
-      setStudent("");
-      els.studentClear.blur();
+    els.entryForm.addEventListener("submit", (event) => {
+      event.preventDefault();
+      unlockAudio();
+      const value = els.entryInput.value.trim();
+      if (!studentPattern.test(value)) {
+        setEntryFeedback("학번은 숫자 4자리에서 12자리여야 합니다.", true);
+        els.entryInput.focus();
+        return;
+      }
+      applyStudent(value, true);
+      closeEntryModal();
+    });
+
+    els.entryResume.addEventListener("click", () => {
+      unlockAudio();
+      const value = els.entryResume.dataset.student || "";
+      if (!studentPattern.test(value)) return;
+      applyStudent(value, true);
+      closeEntryModal();
+    });
+
+    els.entryGuest.addEventListener("click", () => {
+      unlockAudio();
+      applyStudent("", true);
+      closeEntryModal();
+    });
+
+    els.entryCancel.addEventListener("click", () => {
+      if (!playerConfirmed) return;
+      closeEntryModal();
+    });
+
+    els.studentChange.addEventListener("click", () => {
+      if (state.status === "running") return;
+      openEntryModal(playerConfirmed);
     });
 
     function overheadViews() {
@@ -1222,6 +1499,7 @@
 
     function drawMirror() {
       const id = chosenViewId();
+      window.activeMirrorId = id || "";
       const entry = id ? cameraViews.find((item) => item.deviceId === id && !item.isPress()) : null;
       if (!entry || !entry.preview.width || !entry.preview.height) {
         els.viewCanvas.hidden = true;
@@ -1245,11 +1523,12 @@
 
     setInterval(drawMirror, 40);
 
+    localStorage.removeItem(legacyStudentKey);
     setOffset("camera", offsets.camera);
     setOffset("keyboard", offsets.keyboard);
     resetGame();
-    const savedStudent = localStorage.getItem(studentKey) || "";
-    setStudent(studentPattern.test(savedStudent) ? savedStudent : "");
+    applyStudent("", false);
+    openEntryModal(false);
     requestAnimationFrame(loop);
     startEngine();
   </script>

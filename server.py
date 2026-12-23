@@ -1,4 +1,5 @@
 import json
+import mimetypes
 import os
 import re
 import sqlite3
@@ -27,14 +28,17 @@ def rhythm_score(perfect, good, max_combo):
 
 
 def connect():
-    connection = sqlite3.connect(DB_PATH)
+    connection = sqlite3.connect(DB_PATH, timeout=10)
     connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA busy_timeout = 5000")
     return connection
 
 
 def init_db():
     DATA_DIR.mkdir(exist_ok=True)
     with connect() as connection:
+        connection.execute("PRAGMA journal_mode = WAL")
+        connection.execute("PRAGMA synchronous = NORMAL")
         connection.execute(
             """
             CREATE TABLE IF NOT EXISTS records (
@@ -100,9 +104,37 @@ def clamp_int(value, low, high):
     return number
 
 
+DISCONNECT_ERRORS = (BrokenPipeError, ConnectionResetError, ConnectionAbortedError)
+
+
 class Handler(SimpleHTTPRequestHandler):
+    # Explicit MIME map prevents Windows Registry from serving .js as text/plain or .wasm as octet-stream.
+    extensions_map = {
+        **mimetypes.types_map,
+        "": "application/octet-stream",
+        ".html": "text/html; charset=utf-8",
+        ".css": "text/css; charset=utf-8",
+        ".js": "application/javascript; charset=utf-8",
+        ".mjs": "application/javascript; charset=utf-8",
+        ".cjs": "application/javascript; charset=utf-8",
+        ".json": "application/json; charset=utf-8",
+        ".wasm": "application/wasm",
+        ".task": "application/octet-stream",
+        ".png": "image/png",
+        ".jpg": "image/jpeg",
+        ".jpeg": "image/jpeg",
+        ".svg": "image/svg+xml",
+        ".ico": "image/x-icon",
+    }
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(ROOT), **kwargs)
+
+    def handle(self):
+        try:
+            super().handle()
+        except DISCONNECT_ERRORS:
+            pass
 
     def host_allowed(self):
         return (self.headers.get("Host") or "") in ALLOWED_HOSTS
@@ -120,10 +152,16 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(body)
+        try:
+            self.wfile.write(body)
+        except DISCONNECT_ERRORS:
+            pass
 
     def end_headers(self):
-        if not self.path.startswith("/api/"):
+        path = urlparse(self.path).path
+        if path.startswith("/mediapipe/"):
+            self.send_header("Cache-Control", "public, max-age=3600")
+        elif not path.startswith("/api/"):
             self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
@@ -358,10 +396,20 @@ class Handler(SimpleHTTPRequestHandler):
         sys.stderr.write("%s - %s\n" % (self.log_date_time_string(), format % args))
 
 
+def configure_stdio():
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
+
 def main():
+    configure_stdio()
     init_db()
     server = ThreadingHTTPServer((HOST, PORT), Handler)
-    print("http://%s:%d" % (HOST, PORT))
+    print("http://%s:%d" % (HOST, PORT), flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

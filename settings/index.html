@@ -10,7 +10,7 @@
       padding-right: 164px;
       background: #111;
       color: #eee;
-      font-family: system-ui, sans-serif;
+      font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "맑은 고딕", sans-serif;
     }
     h1 {
       margin: 0 0 8px;
@@ -50,9 +50,14 @@
     #clear-input {
       margin: 0 0 16px;
     }
-    #retry {
-      margin: 0 0 16px;
-      display: block;
+    #retry,
+    #toggle-builtin {
+      margin: 0 0 12px;
+      display: inline-block;
+    }
+    figure.disabled {
+      opacity: 0.72;
+      border: 1px dashed #444;
     }
     .grid {
       display: grid;
@@ -215,7 +220,7 @@
     <div class="example-grid" id="example-grid"></div>
   </section>
   <div class="grid" id="grid"></div>
-  <script src="/shared/engine.js?v=31"></script>
+  <script src="/shared/engine.js?v=32"></script>
   <script>
     const exampleKey = "press-examples";
     const exampleKinds = [["air", "공중"], ["down", "눌림"]];
