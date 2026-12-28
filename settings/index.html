@@ -3,314 +3,454 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f8fafc">
   <title>카메라 설정</title>
+  <link rel="stylesheet" href="/shared/pwstore-theme.css">
   <style>
-    body {
-      margin: 24px;
-      padding-right: 164px;
-      background: #111;
-      color: #eee;
-      font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "맑은 고딕", sans-serif;
-    }
-    h1 {
-      margin: 0 0 8px;
-      font-size: 18px;
-      font-weight: 600;
-    }
-    #status,
-    #hint,
-    #hand-status,
-    #input-why,
-    #input-last {
-      margin: 0 0 8px;
-      color: #aaa;
-      font-size: 14px;
-    }
-    #input-log {
-      min-height: 28px;
-      margin: 0 0 8px;
-      font-size: 20px;
-      letter-spacing: 0.08em;
-    }
+  * { box-sizing: border-box; }
+  body {
+    padding: var(--la-safe) 24px 56px;
+  }
+  @media (min-width: 900px) {
+    body { padding-right: 190px; }
+  }
+
+  nav {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 14px;
+    flex-wrap: wrap;
+  }
+  nav a {
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.88);
+    background-color: rgba(255, 255, 255, 0.6);
+    padding: 6px 13px;
+    font-size: 12px;
+    font-weight: 650;
+    color: var(--ink-2);
+    text-decoration: none;
+    transition: background-color 180ms var(--ease-liquid), color 180ms var(--ease-liquid);
+  }
+  nav a:hover { background-color: #fff; color: var(--brand-ink); text-decoration: none; }
+  nav a[aria-current="page"] {
+    background-color: #fff;
+    color: var(--brand-ink);
+    border-color: rgba(107, 167, 214, 0.44);
+    box-shadow: inset 0 1px 0 #fff, 0 3px 10px rgba(107, 167, 214, 0.14);
+  }
+
+  h1 {
+    margin: 0 0 10px;
+    font-size: 30px;
+    line-height: 1.15;
+    font-weight: 780;
+    letter-spacing: -0.03em;
+  }
+
+  .page-head {
+    padding-top: 4px;
+  }
+  .panel-title {
+    margin: 0 0 8px;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0;
+    color: var(--ink-2);
+  }
+  .status-panel,
+  .input-panel {
+    max-width: 1060px;
+    margin: 0 0 12px;
+    padding: 16px 18px;
+    border-radius: var(--r-card);
+    contain: layout style;
+  }
+  .input-panel { margin-bottom: 16px; }
+  .input-panel #clear-input { margin: 4px 0 0; }
+
+  #status,
+  #hand-status {
+    margin: 0 0 6px;
+    font-size: 13px;
+    font-weight: 650;
+    color: var(--ink);
+  }
+  #hint,
+  #input-why,
+  #input-last {
+    margin: 0 0 8px;
+    font-size: 12.5px;
+    line-height: 1.6;
+    color: var(--ink-2);
+  }
+  #hint { max-width: 74ch; margin-bottom: 4px; }
+  #input-why { color: var(--ink-3); font-variant-numeric: tabular-nums; }
+  #input-log {
+    min-height: 24px;
+    margin: 2px 0 8px;
+    font-size: 17px;
+    font-weight: 650;
+    letter-spacing: 0.1em;
+    color: var(--ink);
+    font-variant-numeric: tabular-nums;
+  }
+
+  #input-digit {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 5;
+    width: 140px;
+    height: 140px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 32px;
+    color: var(--brand-ink);
+    font-size: 74px;
+    line-height: 1;
+    font-weight: 780;
+    font-variant-numeric: tabular-nums;
+    contain: layout style;
+  }
+
+  button {
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    background-color: rgba(255, 255, 255, 0.72);
+    background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0.54));
+    padding: 7px 13px;
+    font-size: 12.5px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    color: var(--ink);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.98), 0 2px 8px rgba(100, 116, 139, 0.08);
+    transition: background-color 180ms var(--ease-liquid), color 180ms var(--ease-liquid);
+  }
+  button:hover { background-color: #fff; }
+  button:disabled { opacity: 0.48; cursor: not-allowed; }
+  button[aria-pressed="true"] {
+    background-color: #fff;
+    border-color: rgba(107, 167, 214, 0.44);
+    color: var(--brand-ink);
+    box-shadow: inset 0 1px 0 #fff, 0 3px 10px rgba(107, 167, 214, 0.14);
+  }
+  button.primary {
+    border-color: rgba(47, 108, 153, 0.9);
+    background-color: var(--brand-deep);
+    background-image: linear-gradient(180deg, #387ca9, #285f88);
+    color: #fff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28), 0 6px 16px rgba(47, 108, 153, 0.20);
+  }
+  button.primary:hover { filter: brightness(1.05); }
+
+  #clear-input { margin: 0 0 16px; }
+  #retry,
+  #toggle-builtin { margin: 0 12px 12px 0; display: inline-block; }
+
+  /* ── 눌림 높이 보정 ─────────────────────────────────── */
+  #calibration {
+    margin: 0 0 18px;
+    padding: 18px;
+    border-radius: var(--r-panel);
+    max-width: 1060px;
+    contain: layout style;
+  }
+  #calibration h2 {
+    margin: 0 0 6px;
+    font-size: 15px;
+    font-weight: 740;
+    letter-spacing: -0.02em;
+  }
+  #cal-note {
+    margin: 0 0 12px;
+    color: var(--ink-2);
+    font-size: 12.5px;
+    line-height: 1.6;
+  }
+  .cal-live {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 16px;
+    margin-bottom: 10px;
+    font-size: 12.5px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+  }
+  .cal-live span {
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    background-color: rgba(255, 255, 255, 0.58);
+    padding: 4px 10px;
+  }
+  .cal-live strong { color: var(--ink); font-weight: 700; }
+
+  .cal-meter {
+    position: relative;
+    height: 26px;
+    margin-bottom: 14px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    background: rgba(15, 23, 42, 0.06);
+    box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.08);
+    overflow: hidden;
+  }
+  .cal-meter .zone { position: absolute; top: 0; bottom: 0; background: rgba(179, 35, 29, 0.12); }
+  .cal-meter .mark { position: absolute; top: 0; bottom: 0; width: 2px; border-radius: 2px; }
+  .cal-meter .mark.release { background: #0b7a53; }
+  .cal-meter .mark.press { background: var(--err); }
+  .cal-meter .finger {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    width: 8px;
+    margin-left: -4px;
+    border-radius: 999px;
+    background: #0b7a53;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7);
+  }
+  .cal-meter .finger.down { background: var(--err); }
+
+  .cal-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 14px;
+  }
+
+  .cal-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(272px, 1fr));
+    gap: 10px 18px;
+    margin-bottom: 14px;
+  }
+  .cal-row {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 6px 8px;
+    align-items: center;
+    font-size: 12.5px;
+    color: var(--ink-2);
+  }
+  .cal-row label { font-weight: 600; }
+  .cal-row output {
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    font-weight: 750;
+    font-size: 13px;
+  }
+  .cal-control {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .cal-control input[type="range"] {
+    flex: 1;
+    min-width: 0;
+    accent-color: var(--brand-deep);
+    height: 22px;
+    border-radius: 999px;
+    cursor: pointer;
+  }
+  .cal-control button {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 0;
+    display: inline-grid;
+    place-items: center;
+    font-size: 12px;
+  }
+
+  .cal-cols {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .cal-col {
+    padding: 9px;
+    border-radius: 20px;
+    border: 1px solid rgba(255, 255, 255, 0.7);
+    background-color: rgba(255, 255, 255, 0.5);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    font-size: 11.5px;
+  }
+  .cal-col header {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 6px;
+    font-weight: 700;
+    color: var(--ink);
+  }
+  .cal-col header span:last-child { font-variant-numeric: tabular-nums; color: var(--ink-2); }
+  /* engine.js 가 칸 이름에 밝은 원색(#4aa3ff 등)을 인라인으로 넣는다. 밝은 테마에서는
+     대비가 4.5:1 아래로 떨어지므로 같은 의미의 어두운 색으로 고정한다. */
+  .cal-col:nth-child(1) header span:first-child { color: var(--c1) !important; }
+  .cal-col:nth-child(2) header span:first-child { color: var(--c2) !important; }
+  .cal-col:nth-child(3) header span:first-child { color: var(--c3) !important; }
+  .cal-col:nth-child(4) header span:first-child { color: var(--c4) !important; }
+  #input-digit:empty::after {
+    content: "입력 대기";
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0;
+    color: var(--ink-3);
+  }
+  .cal-col .col-btns { display: flex; gap: 4px; flex-wrap: wrap; }
+  .cal-col button { padding: 3px 7px; font-size: 11px; }
+
+  /* ── 카메라 그리드 ──────────────────────────────────── */
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(320px, 440px));
+    gap: 12px;
+    align-items: start;
+    justify-content: start;
+  }
+  /* engine.js 가 만드는 카메라 카드 — 클래스를 붙일 수 없어 같은 유리 질감을 여기서 준다. */
+  figure {
+    margin: 0;
+    border-radius: var(--r-card);
+    border: 1px solid rgba(255, 255, 255, 0.72);
+    background-color: rgba(255, 255, 255, 0.6);
+    background-image:
+      linear-gradient(152deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 255, 255, 0.56) 45%, rgba(255, 255, 255, 0.44) 100%),
+      radial-gradient(125% 95% at 8% -18%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 58%);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.98),
+      inset 0 -1px 0 rgba(148, 163, 184, 0.1),
+      0 1px 2px rgba(15, 23, 42, 0.04),
+      var(--shadow-1);
+    overflow: hidden;
+    contain: layout style;
+  }
+  figure.disabled {
+    opacity: 0.74;
+    border-style: dashed;
+    border-color: rgba(15, 23, 42, 0.2);
+  }
+  figure.press {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 1),
+      0 0 0 2px rgba(179, 35, 29, 0.55),
+      0 14px 32px rgba(15, 23, 42, 0.14);
+  }
+  figure.primary {
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 1),
+      0 0 0 2px rgba(38, 96, 199, 0.5),
+      0 14px 32px rgba(15, 23, 42, 0.14);
+  }
+  /* 캔버스는 보정된 프레임 원본 비율로 그려지고, 그 위 오버레이 좌표가 이 사각형에
+     맞춰지므로 비율을 강제하지 않는다. (aspect-ratio 를 고정하면 16:9 카메라에서
+     클릭 좌표가 어긋난다) */
+  .view {
+    position: relative;
+    background: #0b1220;
+    min-height: 0;
+  }
+  canvas.preview,
+  video.live {
+    display: block;
+    max-width: 100%;
+    max-height: 62vh;
+    width: 100%;
+    height: auto;
+    margin-inline: auto;
+    object-fit: contain;
+    background: #0b1220;
+  }
+  figcaption {
+    padding: 10px 12px 0;
+    font-size: 12.5px;
+    font-weight: 650;
+    color: var(--ink);
+  }
+  .readout {
+    margin: 4px 12px 0;
+    color: var(--ink-3);
+    font-size: 11.5px;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.5;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    padding: 9px 12px 11px;
+  }
+  .controls button { padding: 5px 10px; font-size: 11.5px; }
+  canvas.overlay {
+    position: absolute;
+    z-index: 2;
+    cursor: crosshair;
+    touch-action: none;
+  }
+  canvas.skeleton {
+    position: absolute;
+    z-index: 3;
+    pointer-events: none;
+  }
+
+  @media (max-width: 720px) {
+    body { padding: var(--la-safe) 14px 44px; }
+    .cal-live { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    .cal-live span { text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .cal-control button { min-width: 40px; min-height: 40px; }
+    /* 좁은 화면에서는 큰 숫자 상자가 보정 슬라이더를 가리므로 흐름 안으로 옮긴다. */
     #input-digit {
-      position: fixed;
-      right: 24px;
-      bottom: 24px;
-      z-index: 5;
-      width: 140px;
-      height: 140px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      background: #1c1c1c;
-      border: 1px solid #666;
-      font-size: 88px;
-      line-height: 1;
-    }
-    #clear-input {
-      margin: 0 0 16px;
-    }
-    #retry,
-    #toggle-builtin {
-      margin: 0 0 12px;
-      display: inline-block;
-    }
-    figure.disabled {
-      opacity: 0.72;
-      border: 1px dashed #444;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
-      gap: 16px;
-      align-items: start;
-    }
-    figure {
-      margin: 0;
-      background: #1c1c1c;
-    }
-    figure.press {
-      outline: 2px solid #e5646a;
-    }
-    figure.primary {
-      outline: 2px solid #4aa3ff;
-    }
-    .view {
-      position: relative;
-      background: #000;
-      min-height: 180px;
-    }
-    canvas.preview,
-    video.live {
-      display: block;
-      max-width: 100%;
-      max-height: 70vh;
-      width: auto;
-      height: auto;
-      margin-inline: auto;
-      background: #000;
-    }
-    video.live {
+      position: static;
       width: 100%;
-      object-fit: contain;
-    }
-    figcaption {
-      padding: 8px 10px 0;
-      font-size: 13px;
-    }
-    .readout {
-      margin: 4px 10px 0;
-      color: #aaa;
-      font-size: 12px;
-    }
-    .controls {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 6px;
-      padding: 8px 10px 10px;
-    }
-    button {
-      background: #2a2a2a;
-      color: #eee;
-      border: 1px solid #444;
-      padding: 6px 10px;
-      font: inherit;
-      font-size: 13px;
-      cursor: pointer;
-    }
-    button[aria-pressed="true"] {
-      background: #3d3d3d;
-      border-color: #aaa;
-    }
-    #calibration {
-      margin: 0 0 18px;
-      padding: 14px;
-      background: #181a21;
-      border: 1px solid #2e3240;
-      border-radius: 10px;
-      max-width: 960px;
-    }
-    #calibration h2 {
-      margin: 0 0 8px;
-      font-size: 16px;
-      font-weight: 600;
-    }
-    #cal-note {
+      height: 56px;
       margin: 0 0 12px;
-      color: #aaa;
-      font-size: 13px;
+      border-radius: 999px;
+      font-size: 28px;
     }
-    .cal-live {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 14px;
-      margin-bottom: 10px;
-      font-size: 13px;
-      font-variant-numeric: tabular-nums;
-      color: #ccc;
-    }
-    .cal-live strong {
-      color: #fff;
-    }
-    .cal-meter {
-      position: relative;
-      height: 28px;
-      margin-bottom: 14px;
-      background: #0e1015;
-      border: 1px solid #353948;
-      border-radius: 8px;
-      overflow: hidden;
-    }
-    .cal-meter .zone {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      background: rgba(229, 100, 106, 0.16);
-    }
-    .cal-meter .mark {
-      position: absolute;
-      top: 0;
-      bottom: 0;
-      width: 2px;
-    }
-    .cal-meter .mark.release {
-      background: #5fd38a;
-    }
-    .cal-meter .mark.press {
-      background: #e5646a;
-    }
-    .cal-meter .finger {
-      position: absolute;
-      top: 4px;
-      bottom: 4px;
-      width: 8px;
-      margin-left: -4px;
-      border-radius: 4px;
-      background: #5fd38a;
-    }
-    .cal-meter .finger.down {
-      background: #e5646a;
-    }
-    .cal-actions {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-bottom: 14px;
-    }
-    .cal-actions button.primary {
-      background: #2457a6;
-      border-color: #4aa3ff;
-      color: #fff;
-    }
-    .cal-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-      gap: 10px 16px;
-      margin-bottom: 14px;
-    }
-    .cal-row {
-      display: grid;
-      grid-template-columns: 1fr auto;
-      gap: 6px 8px;
-      align-items: center;
-      font-size: 13px;
-    }
-    .cal-row output {
-      font-variant-numeric: tabular-nums;
-      color: #fff;
-      font-weight: 600;
-    }
-    .cal-control {
-      grid-column: 1 / -1;
-      display: flex;
-      align-items: center;
-      gap: 6px;
-    }
-    .cal-control input[type="range"] {
-      flex: 1;
-      min-width: 0;
-    }
-    .cal-control button {
-      padding: 3px 8px;
-      font-size: 12px;
-    }
-    .cal-cols {
-      display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 8px;
-    }
-    .cal-col {
-      padding: 8px;
-      background: #12141a;
-      border: 1px solid #2b2f3d;
-      border-radius: 8px;
-      font-size: 12px;
-    }
-    .cal-col header {
-      display: flex;
-      justify-content: space-between;
-      margin-bottom: 6px;
-      font-weight: 600;
-    }
-    .cal-col .col-btns {
-      display: flex;
-      gap: 4px;
-      flex-wrap: wrap;
-    }
-    .cal-col button {
-      padding: 3px 7px;
-      font-size: 12px;
-    }
-    @media (max-width: 720px) {
-      .cal-cols {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-      }
-    }
-    canvas.overlay {
-      position: absolute;
-      z-index: 2;
-      cursor: crosshair;
-      touch-action: none;
-    }
-    canvas.skeleton {
-      position: absolute;
-      z-index: 3;
-      pointer-events: none;
-    }
-    [hidden] {
-      display: none !important;
-    }
-    nav {
-      margin: 0 0 12px;
-      font-size: 14px;
-    }
-    nav a {
-      color: #aaa;
-      margin-right: 16px;
-    }
-    nav a[aria-current="page"] {
-      color: #eee;
-      text-decoration: none;
-    }
+    .status-panel,
+    .input-panel { padding: 14px 14px; }
+    h1 { font-size: 25px; }
+    .cal-cols { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    #calibration { padding: 14px; }
+    .grid { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { transition: none !important; }
+  }
   </style>
 </head>
 <body>
-  <nav>
-    <a href="/settings/" aria-current="page">설정</a>
-    <a href="/game/">게임</a>
-    <a href="/rhythm/">리듬 게임</a>
-    <a href="/dashboard/">대시보드</a>
-  </nav>
-  <h1>카메라 설정</h1>
-  <p id="status">카메라 여는 중</p>
-  <p id="hint">위치 카메라는 네 점으로 칸을 나눕니다. 왼쪽부터 1, 2, 3이고, 오른쪽 끝 칸은 지우기입니다. 기준 캠으로 지정한 위쪽 카메라의 칸 판정을 우선 사용합니다. 눌림 감지로 고른 카메라는 같은 네 점이 눌림판이 됩니다.</p>
-  <p id="hand-status">손 인식 불러오는 중</p>
-  <p id="input-last">입력 대기</p>
-  <p id="input-why"></p>
-  <p id="input-log"></p>
-  <div id="input-digit"></div>
-  <button id="clear-input" type="button">입력 지우기</button>
-  <section id="calibration">
+  <header class="page-head">
+    <nav>
+      <a href="/settings/" aria-current="page">설정</a>
+      <a href="/game/">게임</a>
+      <a href="/rhythm/">리듬 게임</a>
+      <a href="/dashboard/">리더보드</a>
+    </nav>
+    <h1>카메라 설정</h1>
+  </header>
+
+  <section class="status-panel liquid-glass" aria-label="연결 상태">
+    <h2 class="panel-title">연결 상태</h2>
+    <p id="status">카메라 여는 중</p>
+    <p id="hint">위치 카메라는 네 점으로 칸을 나눕니다. 왼쪽부터 1, 2, 3이고, 오른쪽 끝 칸은 지우기입니다. 기준 캠으로 지정한 위쪽 카메라의 칸 판정을 우선 사용합니다. 눌림 감지로 고른 카메라는 같은 네 점이 눌림판이 됩니다.</p>
+    <p id="hand-status">손 인식 불러오는 중</p>
+  </section>
+
+  <section class="input-panel liquid-glass-card" aria-label="입력 확인">
+    <h2 class="panel-title">입력 확인</h2>
+    <p id="input-last">입력 대기</p>
+    <p id="input-why"></p>
+    <p id="input-log"></p>
+    <button id="clear-input" type="button">입력 지우기</button>
+  </section>
+
+  <div id="input-digit" class="liquid-glass-elevated"></div>
+
+  <section id="calibration" class="liquid-glass">
     <h2>눌림 높이 보정</h2>
     <p id="cal-note">눌림 감지 카메라에 4점을 찍은 뒤 공중·눌림 높이를 측정하거나 기준선을 직접 조절하세요. 값이 클수록 손가락을 더 아래로 내려야 눌립니다.</p>
     <div class="cal-live">
@@ -607,5 +747,6 @@
 
     startEngine();
   </script>
+<script src="/shared/live-activity.js" defer></script>
 </body>
 </html>
