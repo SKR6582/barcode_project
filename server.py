@@ -1,7 +1,9 @@
+import ipaddress
 import json
 import mimetypes
 import os
 import re
+import socket
 import sqlite3
 import sys
 from datetime import datetime, timezone
@@ -13,12 +15,47 @@ from urllib.parse import parse_qs, urlparse
 ROOT = Path(__file__).resolve().parent
 DATA_DIR = ROOT / "data"
 DB_PATH = DATA_DIR / "records.sqlite3"
-HOST = "127.0.0.1"
+HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT", "8765"))
 STUDENT_ID = re.compile(r"^[0-9]{4,12}$")
-BLOCKED_PREFIXES = ("/data", "/.git", "/.cursor", "/server.py", "/.gitignore")
-ALLOWED_HOSTS = {"127.0.0.1:%d" % PORT, "localhost:%d" % PORT}
+BLOCKED_PREFIXES = ("/data", "/.git", "/.cursor", "/server.py", "/.gitignore", "/start_server.bat")
 MAX_BODY = 2048
+
+
+def is_local_host(host_header):
+    if not host_header:
+        return False
+    parsed = urlparse("http://" + host_header)
+    if parsed.port not in (None, PORT):
+        return False
+    name = (parsed.hostname or "").lower()
+    if name in ("localhost", "127.0.0.1", "::1") or name.endswith(".local"):
+        return True
+    try:
+        ip = ipaddress.ip_address(name)
+        return ip.is_private or ip.is_loopback or ip.is_link_local
+    except ValueError:
+        return False
+
+
+def local_ipv4_addresses():
+    ips = set()
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if not ip.startswith("127."):
+                ips.add(ip)
+    except OSError:
+        pass
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("8.8.8.8", 80))
+            ip = sock.getsockname()[0]
+            if not ip.startswith("127."):
+                ips.add(ip)
+    except OSError:
+        pass
+    return sorted(ips)
 RHYTHM_POINTS = {"perfect": 100, "good": 50, "combo": 10}
 MAX_NOTES = 500
 
@@ -137,13 +174,17 @@ class Handler(SimpleHTTPRequestHandler):
             pass
 
     def host_allowed(self):
-        return (self.headers.get("Host") or "") in ALLOWED_HOSTS
+        return is_local_host(self.headers.get("Host") or "")
 
     def origin_allowed(self):
         origin = self.headers.get("Origin")
         if not origin:
             return True
-        return origin in ("http://127.0.0.1:%d" % PORT, "http://localhost:%d" % PORT)
+        parsed = urlparse(origin)
+        if parsed.scheme not in ("http", "https"):
+            return False
+        host = (self.headers.get("Host") or "").lower()
+        return bool(host) and parsed.netloc.lower() == host and is_local_host(parsed.netloc)
 
     def send_json(self, status, payload):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
@@ -188,34 +229,43 @@ class Handler(SimpleHTTPRequestHandler):
             return
         super().do_HEAD()
 
-    def do_POST(self):
-        if not self.host_allowed() or not self.origin_allowed():
-            self.send_error(HTTPStatus.FORBIDDEN)
-            return
-        path = urlparse(self.path).path
-        if path not in ("/api/records", "/api/rhythm/records"):
-            self.send_error(HTTPStatus.NOT_FOUND)
-            return
+    def read_json_body(self):
         if "application/json" not in (self.headers.get("Content-Type") or ""):
             self.send_json(HTTPStatus.UNSUPPORTED_MEDIA_TYPE, {"error": "json_required"})
-            return
+            return None
         try:
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = 0
         if length <= 0 or length > MAX_BODY:
             self.send_json(HTTPStatus.BAD_REQUEST, {"error": "bad_length"})
-            return
+            return None
         try:
             data = json.loads(self.rfile.read(length).decode("utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError):
             self.send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_record"})
-            return
+            return None
         if not isinstance(data, dict):
             self.send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_record"})
+            return None
+        return data
+
+    def do_POST(self):
+        if not self.host_allowed() or not self.origin_allowed():
+            self.send_error(HTTPStatus.FORBIDDEN)
+            return
+        path = urlparse(self.path).path
+        if path not in ("/api/records", "/api/rhythm/records", "/api/dashboard/records"):
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+        data = self.read_json_body()
+        if data is None:
             return
         if path == "/api/rhythm/records":
             self.post_rhythm(data)
+            return
+        if path == "/api/dashboard/records":
+            self.post_dashboard_record(data)
             return
         try:
             student_id = str(data["student_id"]).strip()
@@ -274,6 +324,188 @@ class Handler(SimpleHTTPRequestHandler):
             result["score"] = score
             result["accuracy"] = accuracy
         self.send_json(HTTPStatus.CREATED, result)
+
+    def do_PUT(self):
+        if not self.host_allowed() or not self.origin_allowed():
+            self.send_error(HTTPStatus.FORBIDDEN)
+            return
+        path = urlparse(self.path).path
+        match = re.match(r"^/api/dashboard/records/([0-9]+)$", path)
+        if not match:
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+        data = self.read_json_body()
+        if data is None:
+            return
+        self.put_dashboard_record(int(match.group(1)), data)
+
+    def do_DELETE(self):
+        if not self.host_allowed() or not self.origin_allowed():
+            self.send_error(HTTPStatus.FORBIDDEN)
+            return
+        parsed = urlparse(self.path)
+        match = re.match(r"^/api/dashboard/records/([0-9]+)$", parsed.path)
+        if not match:
+            self.send_error(HTTPStatus.NOT_FOUND)
+            return
+        query = parse_qs(parsed.query)
+        game = (query.get("game") or ["typing"])[0].strip()
+        scope = (query.get("scope") or ["student"])[0].strip()
+        if game not in TABLES:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_game"})
+            return
+        record_id = int(match.group(1))
+        table = TABLES[game]
+        with connect() as connection:
+            row = connection.execute("SELECT id, student_id FROM %s WHERE id = ?" % table, (record_id,)).fetchone()
+            if not row:
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
+                return
+            if scope == "student":
+                cursor = connection.execute("DELETE FROM %s WHERE student_id = ?" % table, (row["student_id"],))
+            else:
+                cursor = connection.execute("DELETE FROM %s WHERE id = ?" % table, (record_id,))
+        self.send_json(HTTPStatus.OK, {"deleted": cursor.rowcount, "student_id": row["student_id"]})
+
+    def post_dashboard_record(self, data):
+        game = str(data.get("game") or "typing").strip()
+        if game not in TABLES:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_game"})
+            return
+        try:
+            student_id = str(data["student_id"]).strip()
+            if not STUDENT_ID.match(student_id):
+                raise ValueError("student_id")
+            if game == "typing":
+                score = clamp_int(data["score"], 0, 2000)
+                mistakes = clamp_int(data.get("mistakes", 0), 0, 2000)
+                duration_ms = clamp_int(data.get("duration_ms", 10000), 1000, 120000)
+                speed = round(score / (duration_ms / 1000.0), 2)
+            else:
+                score = clamp_int(data["score"], 0, 99999)
+                acc_raw = data.get("accuracy")
+                accuracy = 1.0 if acc_raw in (None, "") else round(clamp_int(acc_raw, 0, 100) / 100.0, 4)
+                duration_ms = clamp_int(data.get("duration_ms", 41000), 1000, 120000)
+        except (KeyError, TypeError, ValueError):
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_record"})
+            return
+        created_at = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+        with connect() as connection:
+            if game == "typing":
+                cursor = connection.execute(
+                    "INSERT INTO records (student_id, score, mistakes, speed, duration_ms, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+                    (student_id, score, mistakes, speed, duration_ms, created_at),
+                )
+            else:
+                cursor = connection.execute(
+                    """
+                    INSERT INTO rhythm_records
+                        (student_id, score, perfect, good, miss, max_combo, accuracy, duration_ms, created_at)
+                    VALUES (?, ?, 0, 0, 0, 0, ?, ?, ?)
+                    """,
+                    (student_id, score, accuracy, duration_ms, created_at),
+                )
+        self.send_json(HTTPStatus.CREATED, {"id": cursor.lastrowid, "student_id": student_id, "score": score})
+
+    def put_dashboard_record(self, record_id, data):
+        game = str(data.get("game") or "typing").strip()
+        if game not in TABLES:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_game"})
+            return
+        try:
+            student_id = str(data["student_id"]).strip()
+            if not STUDENT_ID.match(student_id):
+                raise ValueError("student_id")
+            if game == "typing":
+                score = clamp_int(data["score"], 0, 2000)
+                mistakes = clamp_int(data.get("mistakes", 0), 0, 2000)
+            else:
+                score = clamp_int(data["score"], 0, 99999)
+                acc_raw = data.get("accuracy")
+                accuracy = None if acc_raw in (None, "") else round(clamp_int(acc_raw, 0, 100) / 100.0, 4)
+        except (KeyError, TypeError, ValueError):
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_record"})
+            return
+        table = TABLES[game]
+        with connect() as connection:
+            existing = connection.execute("SELECT * FROM %s WHERE id = ?" % table, (record_id,)).fetchone()
+            if not existing:
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
+                return
+            if game == "typing":
+                duration_ms = existing["duration_ms"] or 10000
+                speed = round(score / (duration_ms / 1000.0), 2)
+                connection.execute(
+                    "UPDATE records SET student_id = ?, score = ?, mistakes = ?, speed = ? WHERE id = ?",
+                    (student_id, score, mistakes, speed, record_id),
+                )
+            else:
+                next_acc = existing["accuracy"] if accuracy is None else accuracy
+                connection.execute(
+                    "UPDATE rhythm_records SET student_id = ?, score = ?, accuracy = ? WHERE id = ?",
+                    (student_id, score, next_acc, record_id),
+                )
+        self.send_json(HTTPStatus.OK, {"id": record_id, "student_id": student_id, "score": score})
+
+    def handle_dashboard_get(self, query):
+        game = (query.get("game") or ["typing"])[0].strip()
+        if game not in TABLES:
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_game"})
+            return
+        with connect() as connection:
+            if game == "typing":
+                rows = connection.execute(
+                    """
+                    SELECT r.id, r.student_id, r.score, r.mistakes, r.speed, r.duration_ms, r.created_at, s.plays
+                    FROM records AS r
+                    JOIN (
+                        SELECT student_id, MAX(score) AS best, COUNT(*) AS plays
+                        FROM records GROUP BY student_id
+                    ) AS s ON s.student_id = r.student_id AND r.score = s.best
+                    WHERE r.id = (
+                        SELECT MIN(x.id) FROM records AS x
+                        WHERE x.student_id = r.student_id AND x.score = s.best
+                    )
+                    ORDER BY r.score DESC, r.id ASC
+                    """
+                ).fetchall()
+                total_plays = connection.execute("SELECT COUNT(*) AS n FROM records").fetchone()["n"]
+            else:
+                rows = connection.execute(
+                    """
+                    SELECT r.id, r.student_id, r.score, r.perfect, r.good, r.miss, r.max_combo, r.accuracy, r.duration_ms, r.created_at, s.plays
+                    FROM rhythm_records AS r
+                    JOIN (
+                        SELECT student_id, MAX(score) AS best, COUNT(*) AS plays
+                        FROM rhythm_records GROUP BY student_id
+                    ) AS s ON s.student_id = r.student_id AND r.score = s.best
+                    WHERE r.id = (
+                        SELECT MIN(x.id) FROM rhythm_records AS x
+                        WHERE x.student_id = r.student_id AND x.score = s.best
+                    )
+                    ORDER BY r.score DESC, r.id ASC
+                    """
+                ).fetchall()
+                total_plays = connection.execute("SELECT COUNT(*) AS n FROM rhythm_records").fetchone()["n"]
+        entries = []
+        rank = 0
+        prev = None
+        score_sum = 0
+        for index, row in enumerate(rows):
+            item = dict(row)
+            if item["score"] != prev:
+                rank = index + 1
+                prev = item["score"]
+            item["rank"] = rank
+            score_sum += item["score"]
+            entries.append(item)
+        summary = {
+            "participants": len(entries),
+            "best": entries[0]["score"] if entries else None,
+            "average": round(score_sum / len(entries)) if entries else None,
+            "total_plays": total_plays,
+        }
+        self.send_json(HTTPStatus.OK, {"game": game, "summary": summary, "entries": entries})
 
     def query_limit(self, query):
         try:
@@ -339,6 +571,9 @@ class Handler(SimpleHTTPRequestHandler):
 
     def handle_api_get(self, path):
         query = parse_qs(urlparse(self.path).query)
+        if path == "/api/dashboard":
+            self.handle_dashboard_get(query)
+            return
         if path.startswith("/api/rhythm/"):
             self.handle_rhythm_get(path, query)
             return
@@ -409,7 +644,14 @@ def main():
     configure_stdio()
     init_db()
     server = ThreadingHTTPServer((HOST, PORT), Handler)
-    print("http://%s:%d" % (HOST, PORT), flush=True)
+    print("로컬 접속: http://127.0.0.1:%d" % PORT, flush=True)
+    if HOST in ("0.0.0.0", ""):
+        lan_ips = local_ipv4_addresses()
+        if lan_ips:
+            print("핫스팟/같은 Wi-Fi 다른 노트북 접속:", flush=True)
+            for ip in lan_ips:
+                print("  http://%s:%d/dashboard/" % (ip, PORT), flush=True)
+        print("Windows 방화벽 창이 뜨면 허용을 눌러 주세요.", flush=True)
     try:
         server.serve_forever()
     except KeyboardInterrupt:

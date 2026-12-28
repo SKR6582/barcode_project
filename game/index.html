@@ -284,48 +284,29 @@
     }
     .tape-wrap {
       position: relative;
-      height: 170px;
-      overflow: hidden;
+      height: 292px;
+      overflow-y: auto;
+      padding: 14px;
       background: var(--panel);
       border: 1px solid var(--line);
       border-radius: 12px;
-      -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 8%, #000 92%, transparent 100%);
-      mask-image: linear-gradient(90deg, transparent 0, #000 8%, #000 92%, transparent 100%);
-    }
-    .tape-wrap::after {
-      content: "";
-      position: absolute;
-      left: 30%;
-      bottom: 8px;
-      width: 0;
-      height: 0;
-      margin-left: -8px;
-      border-left: 8px solid transparent;
-      border-right: 8px solid transparent;
-      border-bottom: 10px solid var(--text);
     }
     .tape {
-      position: absolute;
-      left: 0;
-      top: 0;
-      bottom: 0;
-      display: flex;
-      align-items: center;
-      transition: transform 90ms ease-out;
-      will-change: transform;
+      display: grid;
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+      gap: 10px;
     }
     .tile {
-      flex: 0 0 88px;
-      height: 112px;
-      margin-right: 12px;
+      position: relative;
+      height: 80px;
       display: flex;
       align-items: center;
       justify-content: center;
       border: 2px solid var(--line);
-      border-radius: 12px;
+      border-radius: 10px;
       background: #1d2029;
       color: var(--c);
-      font-size: 64px;
+      font-size: 44px;
       font-weight: 700;
       font-variant-numeric: tabular-nums;
     }
@@ -333,18 +314,24 @@
     .tile[data-d="2"] { --c: var(--c2); }
     .tile[data-d="3"] { --c: var(--c3); }
     .tile.done {
-      opacity: 0.25;
-      transform: scale(0.8);
+      opacity: 0.24;
     }
     .tile.cur {
-      transform: scale(1.14);
       border-color: var(--c);
-      background: color-mix(in srgb, var(--c) 18%, #1d2029);
-      box-shadow: 0 0 28px color-mix(in srgb, var(--c) 50%, transparent);
-      animation: pop 140ms ease-out;
+      background: color-mix(in srgb, var(--c) 20%, #1d2029);
+      box-shadow: 0 0 18px color-mix(in srgb, var(--c) 45%, transparent);
+    }
+    .tile.cur::after {
+      content: "";
+      position: absolute;
+      left: 22%;
+      right: 22%;
+      bottom: 6px;
+      height: 4px;
+      border-radius: 2px;
+      background: var(--c);
     }
     .tile.bad {
-      transform: scale(1.14);
       border-color: var(--c4);
       background: var(--c4);
       color: #111;
@@ -636,8 +623,12 @@
       .stats {
         justify-content: flex-start;
       }
+      .tape {
+        grid-template-columns: repeat(6, minmax(0, 1fr));
+      }
       .tile {
-        font-size: 48px;
+        height: 64px;
+        font-size: 36px;
       }
     }
     @media (max-height: 780px) {
@@ -659,12 +650,15 @@
         font-size: 26px;
       }
       .tape-wrap {
-        height: 138px;
+        height: 212px;
+        padding: 10px;
+      }
+      .tape {
+        gap: 8px;
       }
       .tile {
-        flex: 0 0 76px;
-        height: 94px;
-        font-size: 52px;
+        height: 58px;
+        font-size: 34px;
       }
       #g-message {
         margin: 8px 0;
@@ -693,7 +687,7 @@
 <body>
   <header class="top">
     <h1>숫자 타자</h1>
-    <nav><a href="/rhythm/">리듬 게임</a> <a href="/settings/">설정</a></nav>
+    <nav><a href="/dashboard/">대시보드</a> <a href="/rhythm/">리듬 게임</a> <a href="/settings/">설정</a></nav>
   </header>
 
   <div class="layout">
@@ -888,9 +882,7 @@
     }
 
     function paintTiles() {
-      const from = Math.max(0, state.pos - 4);
-      const to = Math.min(tiles.length, state.pos + 40);
-      for (let index = from; index < to; index += 1) {
+      for (let index = 0; index < tiles.length; index += 1) {
         const tile = tiles[index];
         let name = "todo";
         if (index < state.pos) name = "done";
@@ -902,11 +894,14 @@
         const text = name === "bad" ? state.wrong : state.problem[index];
         if (tile.textContent !== text) tile.textContent = text;
       }
-      const tileWidth = tiles[0] ? tiles[0].offsetWidth || 88 : 88;
-      const shift = "translateX(" + Math.round(els.wrap.clientWidth * 0.3 - (state.pos * (tileWidth + 12) + tileWidth / 2)) + "px)";
-      if (shift !== lastShift) {
-        lastShift = shift;
-        els.tape.style.transform = shift;
+      const curTile = tiles[state.pos];
+      if (curTile) {
+        const top = curTile.offsetTop;
+        const bottom = top + curTile.offsetHeight;
+        const viewTop = els.wrap.scrollTop;
+        const viewBottom = viewTop + els.wrap.clientHeight;
+        if (bottom > viewBottom - 10) els.wrap.scrollTop = bottom - els.wrap.clientHeight + 14;
+        else if (top < viewTop + 10) els.wrap.scrollTop = Math.max(0, top - 14);
       }
     }
 
@@ -1006,6 +1001,7 @@
       state = TypingGame.createState();
       tiles = [];
       els.tape.replaceChildren();
+      els.wrap.scrollTop = 0;
       els.result.hidden = true;
       els.rSave.textContent = "";
       els.rRetry.hidden = true;
