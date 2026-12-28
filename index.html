@@ -2,32 +2,256 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f8fafc">
   <title>가상 키보드</title>
+  <link rel="stylesheet" href="/shared/pwstore-theme.css">
   <style>
-    body {
-      margin: 24px;
-      background: #111;
-      color: #eee;
-      font-family: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "맑은 고딕", sans-serif;
+    .home {
+      max-width: 880px;
+      margin: 0 auto;
+      padding: 24px 22px 44px;
     }
-    h1 {
-      margin: 0 0 12px;
-      font-size: 18px;
-      font-weight: 600;
+    .home-hero {
+      margin-bottom: 20px;
     }
-    a {
+    .home h1 {
+      margin: 0 0 10px;
+      font-size: clamp(30px, 5vw, 42px);
+      line-height: 1.1;
+      font-weight: 780;
+      letter-spacing: -0.03em;
+      color: var(--ink);
+    }
+    .lede {
+      margin: 0;
+      max-width: 52ch;
+      font-size: 15px;
+      line-height: 1.62;
+      color: var(--ink-2);
+    }
+    .home-grid {
+      display: grid;
+      gap: 12px;
+    }
+    .home-card {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+      padding: 15px 18px;
+      border-radius: var(--r-card);
+      color: var(--ink);
+      text-decoration: none;
+      transition:
+        background-color 220ms var(--ease-liquid),
+        box-shadow 220ms var(--ease-liquid);
+    }
+    .home-card:hover {
+      background-color: rgba(255, 255, 255, 0.82);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 1),
+        0 10px 26px rgba(71, 107, 135, 0.12);
+      text-decoration: none;
+    }
+    .home-ico {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: 42px;
+      height: 42px;
+      border-radius: 999px;
+      color: var(--brand-ink);
+      background: rgba(228, 241, 251, 0.72);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+    .home-ico svg {
+      width: 21px;
+      height: 21px;
+    }
+    .home-body {
+      flex: 1;
+      min-width: 0;
+    }
+    .home-body b {
       display: block;
-      margin: 0 0 8px;
-      color: #eee;
+      font-size: 15.5px;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+    }
+    .home-body > span {
+      display: block;
+      margin-top: 2px;
+      font-size: 13px;
+      color: var(--ink-3);
+    }
+    .home-go {
+      flex: none;
+      color: var(--ink-3);
+    }
+    .home-go svg {
+      width: 15px;
+      height: 15px;
+    }
+    .home-card.is-secondary {
+      opacity: 0.82;
+    }
+    .home-card.is-secondary .home-ico {
+      color: var(--ink-2);
+      background: rgba(255, 255, 255, 0.6);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+    }
+    .tag {
+      margin-left: 8px;
+      border-radius: 999px;
+      padding: 2px 8px;
+      font-size: 10.5px;
+      font-weight: 700;
+      letter-spacing: 0;
+      color: var(--ink-3);
+      background: rgba(15, 23, 42, 0.06);
+      vertical-align: 1px;
+    }
+    .home-recent {
+      margin-top: 18px;
+      border-radius: var(--r-card);
+      padding: 14px 8px 12px;
+    }
+    .home-recent h2 {
+      margin: 0 8px 6px;
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 0;
+      color: var(--ink-2);
+    }
+    .home-recent ol {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .home-recent li {
+      display: grid;
+      grid-template-columns: 26px 1fr auto;
+      align-items: baseline;
+      gap: 10px;
+      padding: 7px 8px;
+      border-radius: 16px;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+    .home-recent li + li { box-shadow: inset 0 1px 0 rgba(15, 23, 42, 0.06); }
+    .home-recent .r-rank { font-weight: 750; color: var(--ink-3); }
+    .home-recent .r-id { font-weight: 700; color: var(--ink); }
+    .home-recent .r-meta { font-size: 11.5px; color: var(--ink-3); }
+    .home-recent .r-score { font-weight: 750; color: var(--ink); }
+    .home-recent .r-score i { font-style: normal; font-size: 11px; font-weight: 600; color: var(--ink-3); margin-left: 1px; }
+    .home-recent p {
+      margin: 4px 8px 2px;
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--ink-3);
+    }
+    .home-foot {
+      margin: 18px 0 0;
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--ink-3);
+    }
+    @media (min-width: 720px) {
+      .home-grid {
+        grid-template-columns: 1fr 1fr;
+      }
     }
   </style>
 </head>
 <body>
-  <h1>가상 키보드</h1>
-  <a href="/settings/">설정</a>
-  <a href="/game/">게임</a>
-  <a href="/rhythm/">리듬 게임</a>
-  <a href="/dashboard/">리더보드 대시보드</a>
+  <main class="home">
+    <header class="home-hero">
+      <h1>가상 키보드</h1>
+      <p class="lede">웹캠으로 손가락 위치를 읽어 1·2·3·지우기를 입력하는 숫자 타자입니다. 카메라를 한 번 맞춰 두면 학번만 바꿔 가며 기록을 남길 수 있습니다.</p>
+    </header>
+
+    <nav class="home-grid" aria-label="페이지 이동">
+      <a class="home-card liquid-glass-card" href="/game/">
+        <span class="home-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="6" width="19" height="12" rx="3"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg></span>
+        <span class="home-body"><b>게임</b><span>10초 숫자 타자, 손 인식 입력</span></span>
+        <span class="home-go" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+      </a>
+      <a class="home-card liquid-glass-card" href="/dashboard/">
+        <span class="home-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg></span>
+        <span class="home-body"><b>리더보드</b><span>학번별 최고 기록, 3초 자동 갱신</span></span>
+        <span class="home-go" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+      </a>
+      <a class="home-card liquid-glass-card" href="/settings/">
+        <span class="home-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-2.9 1.2 2 2 0 1 1-4 0 1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1A1.7 1.7 0 0 0 3 15a2 2 0 1 1 0-4 1.7 1.7 0 0 0 1.5-2.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1A1.7 1.7 0 0 0 10 4a2 2 0 1 1 4 0 1.7 1.7 0 0 0 2.9 1.4l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1A1.7 1.7 0 0 0 21 11a2 2 0 1 1 0 4Z"/></svg></span>
+        <span class="home-body"><b>설정</b><span>카메라 회전·4점 영역·눌림 높이 보정</span></span>
+        <span class="home-go" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+      </a>
+      <a class="home-card liquid-glass-card is-secondary" href="/rhythm/">
+        <span class="home-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V6l10-2v12"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg></span>
+        <span class="home-body"><b>리듬 게임<span class="tag">실험</span></b><span>같은 카메라 입력을 쓰는 별도 화면</span></span>
+        <span class="home-go" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"/></svg></span>
+      </a>
+    </nav>
+
+    <section class="home-recent liquid-glass-card" id="recentPanel" aria-label="최근 기록" hidden>
+      <h2>최근 기록</h2>
+      <ol id="recentList"></ol>
+      <p id="recentEmpty" hidden>아직 저장된 기록이 없습니다. 게임에서 학번을 등록하고 한 판 치러 보세요.</p>
+    </section>
+
+    <p class="home-foot">기록은 이 컴퓨터의 SQLite 파일에 저장됩니다. 터미널에서 python3 server.py 를 실행한 뒤 열어 주세요.</p>
+  </main>
+  <script>
+    // 최근 기록 3건 — 기록 서버가 꺼져 있으면 조용히 숨긴다.
+    (function () {
+      "use strict";
+      var panel = document.getElementById("recentPanel");
+      var list = document.getElementById("recentList");
+      var empty = document.getElementById("recentEmpty");
+      if (!panel || !list || !empty) return;
+      function row(entry) {
+        var li = document.createElement("li");
+        var rank = document.createElement("span");
+        var id = document.createElement("span");
+        var meta = document.createElement("span");
+        var score = document.createElement("span");
+        rank.className = "r-rank";
+        id.className = "r-id";
+        meta.className = "r-meta";
+        score.className = "r-score";
+        rank.textContent = entry.rank + "위";
+        id.textContent = entry.student_id;
+        meta.textContent = "초당 " + Number(entry.speed || 0).toFixed(1) + "자 · 틀림 " + (entry.mistakes || 0);
+        score.appendChild(document.createTextNode(Number(entry.score).toLocaleString("ko-KR")));
+        var unit = document.createElement("i");
+        unit.textContent = "자";
+        score.appendChild(unit);
+        li.append(rank, id, score);
+        li.insertBefore(meta, score);
+        li.style.gridTemplateColumns = "26px auto 1fr auto";
+        return li;
+      }
+      fetch("/api/dashboard?game=typing")
+        .then(function (res) {
+          if (!res.ok) throw new Error("http " + res.status);
+          return res.json();
+        })
+        .then(function (data) {
+          var entries = (data.entries || []).slice(0, 3);
+          if (!entries.length) {
+            panel.hidden = false;
+            empty.hidden = false;
+            return;
+          }
+          entries.forEach(function (entry) { list.appendChild(row(entry)); });
+          panel.hidden = false;
+        })
+        .catch(function () {
+          panel.hidden = true;
+        });
+    })();
+  </script>
+  <script src="/shared/live-activity.js" defer></script>
 </body>
 </html>

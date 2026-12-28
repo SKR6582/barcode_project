@@ -1,0 +1,935 @@
+/* =============================================================================
+   BARCODE 공통 테마 — PWSTORE Liquid Glass
+   -----------------------------------------------------------------------------
+   레퍼런스
+   · /workspace/backups/pwstore_design_pre_1227/app/globals.css  (.liquid-glass 계열)
+   · /workspace/backups/pwstore_design_pre_1227/app/layout.tsx   (.pw-aurora 배경)
+   · v1 brand #7C83FD → #9B8AFB · v2 sky-blue #8EC2E6 → #6BA7D6 (톤다운 파우더 블루)
+   · /workspace/DESIGN_PRINCIPLES.md  (타이포·여백·모션·대비·reduced-motion)
+   -----------------------------------------------------------------------------
+   성능 원칙 (저사양 삼성 노트북 · 내장 그래픽 · 로컬호스트)
+   1. 배경 오로라는 blur 를 쓰지 않는다. radial-gradient 를 정적으로 칠하고
+      한 겹만 transform: translate3d 로 아주 느리게 흔든다. (매 프레임 텍스처 재계산 없음)
+   2. backdrop-filter 는 화면당 핵심 패널에만 건다. 목록 카드·게임 타일·작은 칩은
+      정적 다층 그라데이션 유리(.liquid-glass-card / .liquid-glass-soft)를 쓴다.
+   3. will-change 남발 금지. 게임 캔버스·MediaPipe 렌더링 영역은 contain 으로 격리.
+   4. body.game-running 이면 배경 애니메이션을 멈춘다.
+   5. prefers-reduced-motion: reduce → 모든 장식 모션 정지.
+   ========================================================================== */
+
+/* ── 1. 토큰 ────────────────────────────────────────────────────────────── */
+:root {
+  --bg: #f5f8fb;
+  --ink: #0f1c2b;
+  --ink-2: #475569;
+  --ink-3: #5b6b7e;      /* 흰 배경 5.5:1 · 미스트 배경 5.1:1 */
+
+  --brand-1: #8ec2e6;
+  --brand-2: #6ba7d6;
+  --brand-ink: #2f6c99;      /* 흰 배경 위 브랜드 글자 (대비 5.6:1) */
+  --brand-deep: #2f6c99;     /* 흰 글자를 얹는 버튼 바닥 (대비 5.6:1) */
+  --brand-soft: #eaf4fb;
+  --brand-line: rgba(107, 167, 214, 0.30);
+
+  --ok: #0b7a53;
+  --ok-soft: #e6f6ee;
+  --warn: #8a4b06;
+  --warn-soft: #fdf3e0;
+  --err: #b3231d;
+  --err-soft: #fdeceb;
+
+  --gold: #a97711;
+  --silver: #77808c;
+  --bronze: #9a5a2c;
+
+  --line: rgba(15, 23, 42, 0.07);
+  --line-strong: rgba(15, 23, 42, 0.12);
+  --glass-line: rgba(255, 255, 255, 0.72);
+  --glass-line-strong: rgba(255, 255, 255, 0.88);
+
+  --r-panel: 32px;
+  --r-card: 24px;
+  --r-ctrl: 20px;
+
+  --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 20px rgba(71, 107, 135, 0.08);
+  --shadow-2: 0 2px 6px rgba(15, 23, 42, 0.05), 0 14px 34px rgba(71, 107, 135, 0.12);
+
+  --ease-liquid: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.4, 0, 1, 1);
+
+  --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont,
+    "SF Pro Display", "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕", "Noto Sans KR",
+    system-ui, sans-serif;
+
+  --la-safe: 66px;
+}
+
+/* ── 2. 기본 ────────────────────────────────────────────────────────────── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* 오로라는 html 바닥 위, body 내용 아래에 깔린다. body 배경은 투명해야 보인다. */
+html {
+  background-color: var(--bg);
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  padding-top: var(--la-safe);
+  background: transparent;
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+  letter-spacing: -0.004em;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  word-break: keep-all;
+  overflow-wrap: break-word;
+  padding-left: env(safe-area-inset-left, 0px);
+  padding-right: env(safe-area-inset-right, 0px);
+}
+
+/* 파스텔 오로라 — 정적 radial-gradient, 한 겹만 아주 느리게 이동 */
+body::before {
+  content: "";
+  position: fixed;
+  inset: -12%;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(50% 42% at 6% 2%, rgba(203, 227, 245, 0.62), rgba(203, 227, 245, 0) 66%),
+    radial-gradient(46% 38% at 96% 6%, rgba(214, 234, 248, 0.58), rgba(214, 234, 248, 0) 66%),
+    radial-gradient(52% 44% at 10% 98%, rgba(228, 241, 251, 0.62), rgba(228, 241, 251, 0) 66%),
+    radial-gradient(48% 40% at 92% 94%, rgba(236, 244, 250, 0.66), rgba(236, 244, 250, 0) 66%),
+    radial-gradient(54% 46% at 50% 52%, rgba(248, 251, 254, 0.92), rgba(248, 251, 254, 0) 78%);
+  animation: liquid-aurora 38s ease-in-out infinite alternate;
+}
+
+@keyframes liquid-aurora {
+  from {
+    transform: translate3d(-1.1%, -0.7%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(1.1%, 0.9%, 0) scale(1.035);
+  }
+}
+
+/* 게임 플레이 중에는 배경을 세운다 — UI 가 캔버스/MediaPipe 주기를 빼앗지 않게 */
+body.game-running::before {
+  animation-play-state: paused;
+}
+
+h1,
+h2,
+h3,
+h4,
+p,
+li,
+dt,
+dd,
+figcaption {
+  word-break: keep-all;
+  overflow-wrap: break-word;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
+}
+
+a {
+  color: var(--brand-ink);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+:focus-visible {
+  outline: 2px solid var(--brand-ink);
+  outline-offset: 2px;
+}
+
+::selection {
+  background: rgba(107, 167, 214, 0.22);
+}
+
+.tnum,
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+::-webkit-scrollbar {
+  width: 9px;
+  height: 9px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.42);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(100, 116, 139, 0.6);
+  background-clip: padding-box;
+}
+
+/* ── 3. 유리 5겹 ──────────────────────────────────────────────────────────
+   ① 반투명 투과  ② 좌상단 스페큘러  ③ 대각선 광택  ④ 안쪽 두께(상·좌 하이라이트
+   + 하단 음영)  ⑤ 다층 외부 그림자
+   backdrop-filter 는 아래 세 클래스에만 존재한다. */
+
+.liquid-glass,
+.liquid-glass-elevated,
+.liquid-glass-card,
+.liquid-glass-soft,
+.liquid-input {
+  position: relative;
+  border: 1px solid var(--glass-line);
+  background-repeat: no-repeat;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 1px 0 0 rgba(255, 255, 255, 0.6),
+    inset 0 -1px 0 rgba(148, 163, 184, 0.1),
+    0 1px 2px rgba(15, 23, 42, 0.04),
+    var(--shadow-1);
+}
+
+/* ③ 대각선 광택: 배경 이미지 한 겹으로만 그린다(추가 DOM·추가 페인트 없음) */
+.liquid-glass {
+  background-color: rgba(246, 251, 254, 0.42);
+  background-image:
+    linear-gradient(
+      118deg,
+      rgba(255, 255, 255, 0) 34%,
+      rgba(255, 255, 255, 0.42) 45%,
+      rgba(255, 255, 255, 0.06) 53%,
+      rgba(255, 255, 255, 0) 62%
+    ),
+    linear-gradient(
+      152deg,
+      rgba(255, 255, 255, 0.8) 0%,
+      rgba(255, 255, 255, 0.32) 42%,
+      rgba(255, 255, 255, 0.16) 58%,
+      rgba(255, 255, 255, 0.62) 100%
+    ),
+    radial-gradient(125% 95% at 8% -18%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 58%),
+    radial-gradient(80% 60% at 100% 110%, rgba(165, 213, 243, 0.18), rgba(255, 255, 255, 0) 60%);
+  -webkit-backdrop-filter: blur(15px) saturate(190%);
+  backdrop-filter: blur(15px) saturate(190%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 1px 0 0 rgba(255, 255, 255, 0.6),
+    inset 0 -1px 0 rgba(148, 163, 184, 0.1),
+    0 0 0 1px rgba(15, 23, 42, 0.03),
+    0 2px 4px rgba(15, 23, 42, 0.04),
+    0 8px 22px rgba(71, 107, 135, 0.10);
+}
+
+.liquid-glass-elevated {
+  border-color: var(--glass-line-strong);
+  background-color: rgba(247, 252, 255, 0.72);
+  background-image:
+    linear-gradient(
+      148deg,
+      rgba(255, 255, 255, 0.92) 0%,
+      rgba(255, 255, 255, 0.56) 45%,
+      rgba(255, 255, 255, 0.34) 60%,
+      rgba(255, 255, 255, 0.72) 100%
+    ),
+    radial-gradient(130% 100% at 6% -20%, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0) 62%),
+    radial-gradient(70% 55% at 100% 112%, rgba(142, 194, 230, 0.16), rgba(255, 255, 255, 0) 62%),
+    linear-gradient(
+      118deg,
+      rgba(255, 255, 255, 0) 32%,
+      rgba(255, 255, 255, 0.46) 44%,
+      rgba(255, 255, 255, 0.1) 52%,
+      rgba(255, 255, 255, 0) 61%
+    );
+  -webkit-backdrop-filter: blur(17px) saturate(195%);
+  backdrop-filter: blur(17px) saturate(195%);
+  box-shadow:
+    inset 0 1.5px 0 rgba(255, 255, 255, 1),
+    inset 1px 0 0 rgba(255, 255, 255, 0.7),
+    inset 0 -1px 0 rgba(148, 163, 184, 0.12),
+    0 0 0 1px rgba(15, 23, 42, 0.04),
+    var(--shadow-2);
+}
+
+/* 목록 카드 — 같은 질감, backdrop-filter 없음 */
+.liquid-glass-card {
+  background-color: rgba(248, 252, 255, 0.64);
+  background-image:
+    linear-gradient(
+      152deg,
+      rgba(255, 255, 255, 0.92) 0%,
+      rgba(255, 255, 255, 0.56) 45%,
+      rgba(255, 255, 255, 0.44) 100%
+    ),
+    radial-gradient(125% 95% at 8% -18%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 58%),
+    radial-gradient(80% 60% at 100% 110%, rgba(165, 213, 243, 0.16), rgba(255, 255, 255, 0) 60%);
+}
+
+/* 반복되는 작은 조각 — 가장 가벼운 유리 */
+.liquid-glass-soft {
+  border-color: rgba(255, 255, 255, 0.62);
+  background-color: rgba(247, 251, 254, 0.46);
+  background-image:
+    linear-gradient(
+      156deg,
+      rgba(255, 255, 255, 0.72) 0%,
+      rgba(255, 255, 255, 0.28) 46%,
+      rgba(255, 255, 255, 0.14) 72%,
+      rgba(255, 255, 255, 0.42) 100%
+    ),
+    radial-gradient(120% 90% at 6% -20%, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0) 60%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    inset 1px 0 0 rgba(255, 255, 255, 0.5),
+    inset 0 -1px 0 rgba(148, 163, 184, 0.08),
+    0 1px 2px rgba(15, 23, 42, 0.03),
+    0 8px 20px rgba(100, 116, 139, 0.08);
+}
+
+/* ── 4. 컨트롤 ──────────────────────────────────────────────────────────── */
+.liquid-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-line-strong);
+  background-color: rgba(255, 255, 255, 0.66);
+  background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.52));
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ink-2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    0 2px 8px rgba(100, 116, 139, 0.08);
+  transition:
+    background-color 180ms var(--ease-liquid),
+    color 180ms var(--ease-liquid),
+    box-shadow 180ms var(--ease-liquid);
+}
+
+.liquid-pill:hover {
+  background-color: rgba(255, 255, 255, 0.92);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.liquid-pill.is-active {
+  background-color: #fff;
+  color: var(--brand-ink);
+  border-color: rgba(107, 167, 214, 0.44);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 3px 10px rgba(107, 167, 214, 0.14);
+}
+
+.liquid-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  border-radius: 999px;
+  border: 1px solid var(--glass-line-strong);
+  background-color: rgba(255, 255, 255, 0.7);
+  background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0.54));
+  padding: 0 16px;
+  font-size: 14px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    0 3px 10px rgba(71, 107, 135, 0.08);
+  transition:
+    background-color 180ms var(--ease-liquid),
+    box-shadow 180ms var(--ease-liquid),
+    color 180ms var(--ease-liquid),
+    border-color 180ms var(--ease-liquid);
+}
+
+.liquid-btn:hover:not(:disabled) {
+  background-color: rgba(255, 255, 255, 0.94);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 6px 16px rgba(71, 107, 135, 0.12);
+}
+
+.liquid-btn-primary {
+  border-color: rgba(47, 108, 153, 0.9);
+  background-color: var(--brand-deep);
+  background-image: linear-gradient(180deg, #387ca9 0%, #285f88 100%);
+  color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.3),
+    0 6px 16px rgba(47, 108, 153, 0.20);
+}
+
+.liquid-btn-primary:hover:not(:disabled) {
+  background-image: linear-gradient(180deg, #357aa6 0%, #225379 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.36),
+    0 8px 20px rgba(47, 108, 153, 0.24);
+}
+
+.liquid-btn-ghost {
+  background-color: rgba(255, 255, 255, 0.44);
+  color: var(--ink-2);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.liquid-btn:disabled,
+.liquid-btn-primary:disabled,
+button:disabled {
+  opacity: 0.48;
+  cursor: not-allowed;
+}
+
+.liquid-input {
+  width: 100%;
+  border-radius: 999px;
+  border-color: var(--glass-line-strong);
+  background-color: rgba(255, 255, 255, 0.62);
+  background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.38));
+  padding: 11px 14px;
+  font-size: 15px;
+  color: var(--ink);
+  outline: none;
+  -webkit-backdrop-filter: blur(8px) saturate(150%);
+  backdrop-filter: blur(8px) saturate(150%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.92),
+    0 2px 8px rgba(100, 116, 139, 0.06);
+  transition:
+    background-color 180ms var(--ease-liquid),
+    box-shadow 180ms var(--ease-liquid),
+    border-color 180ms var(--ease-liquid);
+}
+
+.liquid-input::placeholder {
+  color: #8a95a5;
+}
+
+.liquid-input:focus {
+  border-color: rgba(107, 167, 214, 0.6);
+  background-color: rgba(255, 255, 255, 0.96);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 0 0 4px rgba(107, 167, 214, 0.14),
+    0 4px 14px rgba(47, 108, 153, 0.10);
+}
+
+/* ── 5. 라이브 액티비티 (다이나믹 아일랜드) ─────────────────────────────── */
+.la-host {
+  position: fixed;
+  top: max(10px, env(safe-area-inset-top, 0px));
+  left: 50%;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: max-content;
+ max-width: calc(100vw - 20px);
+  transform: translateX(-50%);
+  contain: layout style;
+  transition: opacity 180ms var(--ease-liquid), visibility 180ms linear;
+}
+
+/* 모달·시트가 열리면 라이브 액티비티를 잠시 숨긴다 — 모달/토스트가 항상 위에 온다. */
+body:has(.backdrop.open) .la-host,
+body:has(#entry-modal:not([hidden])) .la-host,
+body:has(#g-result:not([hidden])) .la-host {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.la-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  max-width: calc(100vw - 20px);
+  border: 1px solid var(--glass-line-strong);
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.5);
+  background-image:
+    linear-gradient(
+      150deg,
+      rgba(255, 255, 255, 0.9) 0%,
+      rgba(255, 255, 255, 0.4) 44%,
+      rgba(255, 255, 255, 0.2) 60%,
+      rgba(255, 255, 255, 0.68) 100%
+    ),
+    radial-gradient(120% 100% at 6% -30%, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0) 62%),
+    radial-gradient(70% 60% at 100% 120%, rgba(165, 213, 243, 0.2), rgba(255, 255, 255, 0) 64%);
+  padding: 5px 14px 5px 12px;
+  color: var(--ink);
+  -webkit-backdrop-filter: blur(15px) saturate(190%);
+  backdrop-filter: blur(15px) saturate(190%);
+  box-shadow:
+    inset 0 1.2px 0 rgba(255, 255, 255, 1),
+    inset 1px 0 0 rgba(255, 255, 255, 0.65),
+    inset 0 -1px 0 rgba(148, 163, 184, 0.12),
+    0 1px 2px rgba(15, 23, 42, 0.05),
+    0 8px 22px rgba(71, 107, 135, 0.12);
+  transition:
+    border-color 220ms var(--ease-liquid),
+    box-shadow 220ms var(--ease-liquid),
+    background-color 220ms var(--ease-liquid);
+}
+
+.la-pill:hover {
+  background-color: rgba(255, 255, 255, 0.62);
+}
+
+.la-pill[aria-expanded="true"] {
+  border-color: rgba(107, 167, 214, 0.46);
+  box-shadow:
+    inset 0 1.2px 0 rgba(255, 255, 255, 1),
+    inset 1px 0 0 rgba(255, 255, 255, 0.7),
+    inset 0 -1px 0 rgba(148, 163, 184, 0.12),
+    0 10px 26px rgba(71, 107, 135, 0.14);
+}
+
+.la-dot {
+  position: relative;
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border-radius: 999px;
+  background: var(--ink-3);
+  box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.14);
+}
+
+.la-dot::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  border-radius: 999px;
+  border: 1px solid currentColor;
+  opacity: 0;
+  animation: none;
+}
+
+.la-host[data-tone="live"] .la-dot {
+  background: #0f9d6f;
+  color: rgba(15, 157, 111, 0.5);
+  box-shadow: 0 0 0 3px rgba(15, 157, 111, 0.16);
+}
+
+.la-host[data-tone="live"] .la-dot::after {
+  animation: la-pulse 2.4s var(--ease-liquid) infinite;
+}
+
+.la-host[data-tone="ok"] .la-dot {
+  background: var(--ok);
+  box-shadow: 0 0 0 3px rgba(11, 122, 83, 0.16);
+}
+
+.la-host[data-tone="busy"] .la-dot {
+  background: var(--brand-deep);
+  box-shadow: 0 0 0 3px rgba(47, 108, 153, 0.16);
+}
+
+.la-host[data-tone="warn"] .la-dot {
+  background: var(--warn);
+  box-shadow: 0 0 0 3px rgba(138, 75, 6, 0.16);
+}
+
+.la-host[data-tone="error"] .la-dot {
+  background: var(--err);
+  box-shadow: 0 0 0 3px rgba(179, 35, 29, 0.16);
+}
+
+@keyframes la-pulse {
+  0% {
+    opacity: 0.55;
+    transform: scale(0.72);
+  }
+  70% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.5);
+  }
+}
+
+.la-id {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  text-align: left;
+}
+
+.la-kicker {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--ink-3);
+  white-space: nowrap;
+}
+
+.la-title {
+  font-size: 13.5px;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 34vw;
+}
+
+.la-metrics {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: 2px;
+  padding-left: 10px;
+  border-left: 1px solid rgba(15, 23, 42, 0.09);
+}
+
+.la-metric {
+  display: flex;
+  align-items: baseline;
+  gap: 2px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+
+.la-metric b {
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+
+.la-metric i {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-3);
+}
+
+.la-metric.is-accent b {
+  color: var(--brand-ink);
+}
+
+.la-chevron {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-left: 2px;
+  color: var(--ink-3);
+  transition: transform 260ms var(--ease-liquid);
+}
+
+.la-pill[aria-expanded="true"] .la-chevron {
+  transform: rotate(180deg);
+}
+
+.la-chevron svg {
+  width: 13px;
+  height: 13px;
+}
+
+.la-panel {
+  width: min(430px, calc(100vw - 20px));
+  margin-top: 8px;
+  border-radius: 30px;
+  padding: 16px;
+  background-color: rgba(249, 253, 255, 0.82);
+  contain: layout style;
+}
+
+.la-panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+.la-panel-head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+.la-panel-head span {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.la-rows {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 7px 14px;
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.la-rows dt {
+  color: var(--ink-3);
+  font-weight: 550;
+}
+
+.la-rows dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 650;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.la-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(15, 23, 42, 0.07);
+}
+
+.la-actions .liquid-btn {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 12px;
+  border-radius: 999px;
+}
+
+.la-note {
+  margin: 10px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  font-weight: 550;
+  color: var(--ink-3);
+}
+
+.la-note.is-warn {
+  color: var(--warn);
+}
+
+.la-note.is-error {
+  color: var(--err);
+}
+
+.la-note.is-ok {
+  color: var(--ok);
+}
+
+/* 라이브 액티비티 토스트 */
+.la-toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(22px + env(safe-area-inset-bottom, 0px));
+  z-index: 62;
+  transform: translate(-50%, 10px);
+  border-radius: 999px;
+  padding: 10px 18px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: #fff;
+  background: rgba(15, 23, 42, 0.92);
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.28);
+  opacity: 0;
+  pointer-events: none;
+  max-width: calc(100vw - 32px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.la-toast.is-ok {
+  background: rgba(6, 78, 59, 0.94);
+}
+
+.la-toast.is-warn {
+  background: rgba(120, 53, 15, 0.94);
+}
+
+.la-toast.is-error {
+  background: rgba(153, 27, 27, 0.94);
+}
+
+/* ── 6. 소프트 물방울(ripple) ──────────────────────────────────────────────
+   DOM 주입 없이 body 에 재사용 요소 1개. transform/opacity 만 사용. */
+.la-droplet {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 90;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+  opacity: 0;
+  contain: layout style;
+}
+
+.la-droplet span {
+  position: absolute;
+  left: 0;
+  top: 0;
+  border-radius: 999px;
+  transform: translate(-50%, -50%) scale(0.2);
+  will-change: transform, opacity;
+}
+
+.la-droplet .la-drop-core {
+  background-image: radial-gradient(
+    circle at 38% 32%,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(255, 255, 255, 0.46) 38%,
+    rgba(142, 194, 230, 0.22) 66%,
+    rgba(142, 194, 230, 0) 78%
+  );
+}
+
+.la-droplet .la-drop-rim {
+  border: 1px solid rgba(74, 144, 198, 0.34);
+  background-image: radial-gradient(
+    circle,
+    rgba(255, 255, 255, 0) 62%,
+    rgba(255, 255, 255, 0.28) 86%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4);
+}
+
+/* ── 6.5 저사양 lite 모드 ──────────────────────────────────────────────────
+   기본값은 리퀴드 글래스 그대로다. 아주 낮은 사양(코어 2개 이하·메모리 2GB 이하·
+   데이터 절약 모드)이나 ?lite=1 로 열었을 때만 유리를 정적 표면으로 바꾼다.
+   ?glass=1 로 강제로 켤 수도 있다. */
+html.lite body::before {
+  animation: none !important;
+}
+
+html.lite .liquid-glass,
+html.lite .liquid-glass-elevated,
+html.lite .liquid-input,
+html.lite .la-pill {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+html.lite .liquid-glass { background-color: rgba(255, 255, 255, 0.72); }
+html.lite .liquid-glass-elevated { background-color: rgba(255, 255, 255, 0.84); }
+html.lite .liquid-input { background-color: rgba(255, 255, 255, 0.86); }
+html.lite .la-pill { background-color: rgba(255, 255, 255, 0.86); }
+
+/* ── 7. 모션 정책 ──────────────────────────────────────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  body::before {
+    animation: none !important;
+  }
+
+  .la-dot::after {
+    animation: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+@media (max-width: 720px) {
+  :root {
+    --la-safe: 62px;
+  }
+
+  .la-title {
+    max-width: 24vw;
+  }
+
+  .la-metric {
+    padding: 0 4px;
+  }
+
+  .la-metric b {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 420px) {
+  .la-title {
+    display: none;
+  }
+
+  .la-metrics {
+    padding-left: 8px;
+  }
+}
