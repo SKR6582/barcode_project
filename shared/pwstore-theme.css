@@ -1,33 +1,16 @@
-/* =============================================================================
-   BARCODE 공통 테마 — PWSTORE Liquid Glass
-   -----------------------------------------------------------------------------
-   레퍼런스
-   · /workspace/backups/pwstore_design_pre_1227/app/globals.css  (.liquid-glass 계열)
-   · /workspace/backups/pwstore_design_pre_1227/app/layout.tsx   (.pw-aurora 배경)
-   · v1 brand #7C83FD → #9B8AFB · v2 sky-blue #8EC2E6 → #6BA7D6 (톤다운 파우더 블루)
-   · /workspace/DESIGN_PRINCIPLES.md  (타이포·여백·모션·대비·reduced-motion)
-   -----------------------------------------------------------------------------
-   성능 원칙 (저사양 삼성 노트북 · 내장 그래픽 · 로컬호스트)
-   1. 배경 오로라는 blur 를 쓰지 않는다. radial-gradient 를 정적으로 칠하고
-      한 겹만 transform: translate3d 로 아주 느리게 흔든다. (매 프레임 텍스처 재계산 없음)
-   2. backdrop-filter 는 화면당 핵심 패널에만 건다. 목록 카드·게임 타일·작은 칩은
-      정적 다층 그라데이션 유리(.liquid-glass-card / .liquid-glass-soft)를 쓴다.
-   3. will-change 남발 금지. 게임 캔버스·MediaPipe 렌더링 영역은 contain 으로 격리.
-   4. body.game-running 이면 배경 애니메이션을 멈춘다.
-   5. prefers-reduced-motion: reduce → 모든 장식 모션 정지.
-   ========================================================================== */
+/* BARCODE 공통 테마 — 경량 스카이블루 글래스 */
 
 /* ── 1. 토큰 ────────────────────────────────────────────────────────────── */
 :root {
   --bg: #f5f8fb;
   --ink: #0f1c2b;
   --ink-2: #475569;
-  --ink-3: #5b6b7e;      /* 흰 배경 5.5:1 · 미스트 배경 5.1:1 */
+  --ink-3: #5b6b7e;
 
   --brand-1: #8ec2e6;
   --brand-2: #6ba7d6;
-  --brand-ink: #2f6c99;      /* 흰 배경 위 브랜드 글자 (대비 5.6:1) */
-  --brand-deep: #2f6c99;     /* 흰 글자를 얹는 버튼 바닥 (대비 5.6:1) */
+  --brand-ink: #2f6c99;
+  --brand-deep: #2f6c99;
   --brand-soft: #eaf4fb;
   --brand-line: rgba(107, 167, 214, 0.30);
 
@@ -42,17 +25,19 @@
   --silver: #77808c;
   --bronze: #9a5a2c;
 
-  --line: rgba(15, 23, 42, 0.07);
-  --line-strong: rgba(15, 23, 42, 0.12);
-  --glass-line: rgba(255, 255, 255, 0.72);
-  --glass-line-strong: rgba(255, 255, 255, 0.88);
+  --line: rgba(15, 23, 42, 0.08);
+  --line-strong: rgba(15, 23, 42, 0.14);
+  --glass-border: linear-gradient(180deg, rgba(255, 255, 255, 0.8) 0%, rgba(0, 0, 0, 0.4) 80%);
+  --glass-shadow:
+    inset 0 2px 4px 0 rgba(255, 255, 255, 0.8),
+    0 1px 2px 0 rgba(0, 0, 0, 0.4);
 
   --r-panel: 32px;
   --r-card: 24px;
   --r-ctrl: 20px;
 
-  --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.04), 0 8px 20px rgba(71, 107, 135, 0.08);
-  --shadow-2: 0 2px 6px rgba(15, 23, 42, 0.05), 0 14px 34px rgba(71, 107, 135, 0.12);
+  --shadow-1: var(--glass-shadow);
+  --shadow-2: var(--glass-shadow);
 
   --ease-liquid: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out: cubic-bezier(0.4, 0, 1, 1);
@@ -61,7 +46,7 @@
     "SF Pro Display", "Apple SD Gothic Neo", "Malgun Gothic", "맑은 고딕", "Noto Sans KR",
     system-ui, sans-serif;
 
-  --la-safe: 66px;
+  --la-safe: 0px;
 }
 
 /* ── 2. 기본 ────────────────────────────────────────────────────────────── */
@@ -96,34 +81,18 @@ body {
   padding-right: env(safe-area-inset-right, 0px);
 }
 
-/* 파스텔 오로라 — 정적 radial-gradient, 한 겹만 아주 느리게 이동 */
+/* 정적 스카이블루 배경 (매 프레임 재합성 없음) */
 body::before {
   content: "";
   position: fixed;
-  inset: -12%;
+  inset: 0;
   z-index: -1;
   pointer-events: none;
   background:
     radial-gradient(50% 42% at 6% 2%, rgba(203, 227, 245, 0.62), rgba(203, 227, 245, 0) 66%),
     radial-gradient(46% 38% at 96% 6%, rgba(214, 234, 248, 0.58), rgba(214, 234, 248, 0) 66%),
     radial-gradient(52% 44% at 10% 98%, rgba(228, 241, 251, 0.62), rgba(228, 241, 251, 0) 66%),
-    radial-gradient(48% 40% at 92% 94%, rgba(236, 244, 250, 0.66), rgba(236, 244, 250, 0) 66%),
-    radial-gradient(54% 46% at 50% 52%, rgba(248, 251, 254, 0.92), rgba(248, 251, 254, 0) 78%);
-  animation: liquid-aurora 38s ease-in-out infinite alternate;
-}
-
-@keyframes liquid-aurora {
-  from {
-    transform: translate3d(-1.1%, -0.7%, 0) scale(1);
-  }
-  to {
-    transform: translate3d(1.1%, 0.9%, 0) scale(1.035);
-  }
-}
-
-/* 게임 플레이 중에는 배경을 세운다 — UI 가 캔버스/MediaPipe 주기를 빼앗지 않게 */
-body.game-running::before {
-  animation-play-state: paused;
+    radial-gradient(48% 40% at 92% 94%, rgba(236, 244, 250, 0.66), rgba(236, 244, 250, 0) 66%);
 }
 
 h1,
@@ -219,121 +188,40 @@ button {
   background-clip: padding-box;
 }
 
-/* ── 3. 유리 5겹 ──────────────────────────────────────────────────────────
-   ① 반투명 투과  ② 좌상단 스페큘러  ③ 대각선 광택  ④ 안쪽 두께(상·좌 하이라이트
-   + 하단 음영)  ⑤ 다층 외부 그림자
-   backdrop-filter 는 아래 세 클래스에만 존재한다. */
-
+/* ── 3. 경량 유리 표면 (외곽선 #fff 80% -> #000 40%, 안쪽/바깥쪽 단일 그림자) ── */
 .liquid-glass,
 .liquid-glass-elevated,
 .liquid-glass-card,
 .liquid-glass-soft,
 .liquid-input {
   position: relative;
-  border: 1px solid var(--glass-line);
+  border: 1px solid transparent;
   background-repeat: no-repeat;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.98),
-    inset 1px 0 0 rgba(255, 255, 255, 0.6),
-    inset 0 -1px 0 rgba(148, 163, 184, 0.1),
-    0 1px 2px rgba(15, 23, 42, 0.04),
-    var(--shadow-1);
+  box-shadow: var(--glass-shadow);
 }
 
-/* ③ 대각선 광택: 배경 이미지 한 겹으로만 그린다(추가 DOM·추가 페인트 없음) */
 .liquid-glass {
-  background-color: rgba(246, 251, 254, 0.42);
-  background-image:
-    linear-gradient(
-      118deg,
-      rgba(255, 255, 255, 0) 34%,
-      rgba(255, 255, 255, 0.42) 45%,
-      rgba(255, 255, 255, 0.06) 53%,
-      rgba(255, 255, 255, 0) 62%
-    ),
-    linear-gradient(
-      152deg,
-      rgba(255, 255, 255, 0.8) 0%,
-      rgba(255, 255, 255, 0.32) 42%,
-      rgba(255, 255, 255, 0.16) 58%,
-      rgba(255, 255, 255, 0.62) 100%
-    ),
-    radial-gradient(125% 95% at 8% -18%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 58%),
-    radial-gradient(80% 60% at 100% 110%, rgba(165, 213, 243, 0.18), rgba(255, 255, 255, 0) 60%);
-  -webkit-backdrop-filter: blur(15px) saturate(190%);
-  backdrop-filter: blur(15px) saturate(190%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.98),
-    inset 1px 0 0 rgba(255, 255, 255, 0.6),
-    inset 0 -1px 0 rgba(148, 163, 184, 0.1),
-    0 0 0 1px rgba(15, 23, 42, 0.03),
-    0 2px 4px rgba(15, 23, 42, 0.04),
-    0 8px 22px rgba(71, 107, 135, 0.10);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.88), rgba(243, 249, 254, 0.84)) padding-box,
+    var(--glass-border) border-box;
 }
 
 .liquid-glass-elevated {
-  border-color: var(--glass-line-strong);
-  background-color: rgba(247, 252, 255, 0.72);
-  background-image:
-    linear-gradient(
-      148deg,
-      rgba(255, 255, 255, 0.92) 0%,
-      rgba(255, 255, 255, 0.56) 45%,
-      rgba(255, 255, 255, 0.34) 60%,
-      rgba(255, 255, 255, 0.72) 100%
-    ),
-    radial-gradient(130% 100% at 6% -20%, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0) 62%),
-    radial-gradient(70% 55% at 100% 112%, rgba(142, 194, 230, 0.16), rgba(255, 255, 255, 0) 62%),
-    linear-gradient(
-      118deg,
-      rgba(255, 255, 255, 0) 32%,
-      rgba(255, 255, 255, 0.46) 44%,
-      rgba(255, 255, 255, 0.1) 52%,
-      rgba(255, 255, 255, 0) 61%
-    );
-  -webkit-backdrop-filter: blur(17px) saturate(195%);
-  backdrop-filter: blur(17px) saturate(195%);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 1),
-    inset 1px 0 0 rgba(255, 255, 255, 0.7),
-    inset 0 -1px 0 rgba(148, 163, 184, 0.12),
-    0 0 0 1px rgba(15, 23, 42, 0.04),
-    var(--shadow-2);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.96), rgba(245, 250, 255, 0.92)) padding-box,
+    var(--glass-border) border-box;
 }
 
-/* 목록 카드 — 같은 질감, backdrop-filter 없음 */
 .liquid-glass-card {
-  background-color: rgba(248, 252, 255, 0.64);
-  background-image:
-    linear-gradient(
-      152deg,
-      rgba(255, 255, 255, 0.92) 0%,
-      rgba(255, 255, 255, 0.56) 45%,
-      rgba(255, 255, 255, 0.44) 100%
-    ),
-    radial-gradient(125% 95% at 8% -18%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 58%),
-    radial-gradient(80% 60% at 100% 110%, rgba(165, 213, 243, 0.16), rgba(255, 255, 255, 0) 60%);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.86), rgba(244, 249, 254, 0.82)) padding-box,
+    var(--glass-border) border-box;
 }
 
-/* 반복되는 작은 조각 — 가장 가벼운 유리 */
 .liquid-glass-soft {
-  border-color: rgba(255, 255, 255, 0.62);
-  background-color: rgba(247, 251, 254, 0.46);
-  background-image:
-    linear-gradient(
-      156deg,
-      rgba(255, 255, 255, 0.72) 0%,
-      rgba(255, 255, 255, 0.28) 46%,
-      rgba(255, 255, 255, 0.14) 72%,
-      rgba(255, 255, 255, 0.42) 100%
-    ),
-    radial-gradient(120% 90% at 6% -20%, rgba(255, 255, 255, 0.8), rgba(255, 255, 255, 0) 60%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.92),
-    inset 1px 0 0 rgba(255, 255, 255, 0.5),
-    inset 0 -1px 0 rgba(148, 163, 184, 0.08),
-    0 1px 2px rgba(15, 23, 42, 0.03),
-    0 8px 20px rgba(100, 116, 139, 0.08);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.78), rgba(244, 249, 254, 0.74)) padding-box,
+    var(--glass-border) border-box;
 }
 
 /* ── 4. 컨트롤 ──────────────────────────────────────────────────────────── */
@@ -342,36 +230,32 @@ button {
   align-items: center;
   gap: 6px;
   border-radius: 999px;
-  border: 1px solid var(--glass-line-strong);
-  background-color: rgba(255, 255, 255, 0.66);
-  background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.94), rgba(255, 255, 255, 0.52));
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(244, 249, 254, 0.85)) padding-box,
+    var(--glass-border) border-box;
   padding: 5px 11px;
   font-size: 12px;
   font-weight: 650;
   letter-spacing: -0.01em;
   color: var(--ink-2);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95),
-    0 2px 8px rgba(100, 116, 139, 0.08);
-  transition:
-    background-color 180ms var(--ease-liquid),
-    color 180ms var(--ease-liquid),
-    box-shadow 180ms var(--ease-liquid);
+  box-shadow: var(--glass-shadow);
+  transition: background-color 150ms var(--ease-liquid), color 150ms var(--ease-liquid);
 }
 
 .liquid-pill:hover {
-  background-color: rgba(255, 255, 255, 0.92);
+  background:
+    linear-gradient(180deg, #ffffff, rgba(246, 250, 255, 0.95)) padding-box,
+    var(--glass-border) border-box;
   color: var(--ink);
   text-decoration: none;
 }
 
 .liquid-pill.is-active {
-  background-color: #fff;
+  background:
+    linear-gradient(180deg, #ffffff, #f2f8fd) padding-box,
+    var(--glass-border) border-box;
   color: var(--brand-ink);
-  border-color: rgba(107, 167, 214, 0.44);
-  box-shadow:
-    inset 0 1px 0 #fff,
-    0 3px 10px rgba(107, 167, 214, 0.14);
 }
 
 .liquid-btn {
@@ -381,52 +265,46 @@ button {
   gap: 7px;
   min-height: 40px;
   border-radius: 999px;
-  border: 1px solid var(--glass-line-strong);
-  background-color: rgba(255, 255, 255, 0.7);
-  background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.96), rgba(255, 255, 255, 0.54));
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.92), rgba(243, 248, 253, 0.88)) padding-box,
+    var(--glass-border) border-box;
   padding: 0 16px;
   font-size: 14px;
   font-weight: 650;
   letter-spacing: -0.01em;
   color: var(--ink);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.98),
-    0 3px 10px rgba(71, 107, 135, 0.08);
-  transition:
-    background-color 180ms var(--ease-liquid),
-    box-shadow 180ms var(--ease-liquid),
-    color 180ms var(--ease-liquid),
-    border-color 180ms var(--ease-liquid);
+  box-shadow: var(--glass-shadow);
+  transition: color 150ms var(--ease-liquid);
 }
 
 .liquid-btn:hover:not(:disabled) {
-  background-color: rgba(255, 255, 255, 0.94);
-  box-shadow:
-    inset 0 1px 0 #fff,
-    0 6px 16px rgba(71, 107, 135, 0.12);
+  background:
+    linear-gradient(180deg, #ffffff, #f2f8fd) padding-box,
+    var(--glass-border) border-box;
 }
 
 .liquid-btn-primary {
-  border-color: rgba(47, 108, 153, 0.9);
-  background-color: var(--brand-deep);
-  background-image: linear-gradient(180deg, #387ca9 0%, #285f88 100%);
+  border: 1px solid transparent;
+  background:
+    linear-gradient(180deg, #387ca9 0%, #285f88 100%) padding-box,
+    var(--glass-border) border-box;
   color: #fff;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.3),
-    0 6px 16px rgba(47, 108, 153, 0.20);
+  box-shadow: var(--glass-shadow);
 }
 
 .liquid-btn-primary:hover:not(:disabled) {
-  background-image: linear-gradient(180deg, #357aa6 0%, #225379 100%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.36),
-    0 8px 20px rgba(47, 108, 153, 0.24);
+  background:
+    linear-gradient(180deg, #357aa6 0%, #225379 100%) padding-box,
+    var(--glass-border) border-box;
 }
 
 .liquid-btn-ghost {
-  background-color: rgba(255, 255, 255, 0.44);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.72), rgba(243, 248, 253, 0.68)) padding-box,
+    var(--glass-border) border-box;
   color: var(--ink-2);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  box-shadow: var(--glass-shadow);
 }
 
 .liquid-btn:disabled,
@@ -439,22 +317,13 @@ button:disabled {
 .liquid-input {
   width: 100%;
   border-radius: 999px;
-  border-color: var(--glass-line-strong);
-  background-color: rgba(255, 255, 255, 0.62);
-  background-image: linear-gradient(160deg, rgba(255, 255, 255, 0.86), rgba(255, 255, 255, 0.38));
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(246, 250, 254, 0.86)) padding-box,
+    var(--glass-border) border-box;
   padding: 11px 14px;
   font-size: 15px;
   color: var(--ink);
   outline: none;
-  -webkit-backdrop-filter: blur(8px) saturate(150%);
-  backdrop-filter: blur(8px) saturate(150%);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.92),
-    0 2px 8px rgba(100, 116, 139, 0.06);
-  transition:
-    background-color 180ms var(--ease-liquid),
-    box-shadow 180ms var(--ease-liquid),
-    border-color 180ms var(--ease-liquid);
 }
 
 .liquid-input::placeholder {
@@ -462,12 +331,9 @@ button:disabled {
 }
 
 .liquid-input:focus {
-  border-color: rgba(107, 167, 214, 0.6);
-  background-color: rgba(255, 255, 255, 0.96);
-  box-shadow:
-    inset 0 1px 0 #fff,
-    0 0 0 4px rgba(107, 167, 214, 0.14),
-    0 4px 14px rgba(47, 108, 153, 0.10);
+  background:
+    linear-gradient(180deg, #ffffff, #f8fbfe) padding-box,
+    linear-gradient(180deg, rgba(107, 167, 214, 0.85) 0%, rgba(47, 108, 153, 0.55) 80%) border-box;
 }
 
 /* ── 5. 라이브 액티비티 (다이나믹 아일랜드) ─────────────────────────────── */
@@ -486,10 +352,8 @@ button:disabled {
   transition: opacity 180ms var(--ease-liquid), visibility 180ms linear;
 }
 
-/* 모달·시트가 열리면 라이브 액티비티를 잠시 숨긴다 — 모달/토스트가 항상 위에 온다. */
-body:has(.backdrop.open) .la-host,
-body:has(#entry-modal:not([hidden])) .la-host,
-body:has(#g-result:not([hidden])) .la-host {
+/* 모달·시트가 열리면 라이브 액티비티를 숨긴다. */
+body.la-muted .la-host {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -501,46 +365,21 @@ body:has(#g-result:not([hidden])) .la-host {
   gap: 10px;
   min-height: 44px;
   max-width: calc(100vw - 20px);
-  border: 1px solid var(--glass-line-strong);
+  border: 1px solid transparent;
   border-radius: 999px;
-  background-color: rgba(255, 255, 255, 0.5);
-  background-image:
-    linear-gradient(
-      150deg,
-      rgba(255, 255, 255, 0.9) 0%,
-      rgba(255, 255, 255, 0.4) 44%,
-      rgba(255, 255, 255, 0.2) 60%,
-      rgba(255, 255, 255, 0.68) 100%
-    ),
-    radial-gradient(120% 100% at 6% -30%, rgba(255, 255, 255, 0.98), rgba(255, 255, 255, 0) 62%),
-    radial-gradient(70% 60% at 100% 120%, rgba(165, 213, 243, 0.2), rgba(255, 255, 255, 0) 64%);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.94), rgba(244, 249, 254, 0.9)) padding-box,
+    var(--glass-border) border-box;
   padding: 5px 14px 5px 12px;
   color: var(--ink);
-  -webkit-backdrop-filter: blur(15px) saturate(190%);
-  backdrop-filter: blur(15px) saturate(190%);
-  box-shadow:
-    inset 0 1.2px 0 rgba(255, 255, 255, 1),
-    inset 1px 0 0 rgba(255, 255, 255, 0.65),
-    inset 0 -1px 0 rgba(148, 163, 184, 0.12),
-    0 1px 2px rgba(15, 23, 42, 0.05),
-    0 8px 22px rgba(71, 107, 135, 0.12);
-  transition:
-    border-color 220ms var(--ease-liquid),
-    box-shadow 220ms var(--ease-liquid),
-    background-color 220ms var(--ease-liquid);
+  box-shadow: var(--glass-shadow);
 }
 
-.la-pill:hover {
-  background-color: rgba(255, 255, 255, 0.62);
-}
-
+.la-pill:hover,
 .la-pill[aria-expanded="true"] {
-  border-color: rgba(107, 167, 214, 0.46);
-  box-shadow:
-    inset 0 1.2px 0 rgba(255, 255, 255, 1),
-    inset 1px 0 0 rgba(255, 255, 255, 0.7),
-    inset 0 -1px 0 rgba(148, 163, 184, 0.12),
-    0 10px 26px rgba(71, 107, 135, 0.14);
+  background:
+    linear-gradient(180deg, #ffffff, #f2f8fd) padding-box,
+    var(--glass-border) border-box;
 }
 
 .la-dot {
@@ -553,24 +392,9 @@ body:has(#g-result:not([hidden])) .la-host {
   box-shadow: 0 0 0 3px rgba(100, 116, 139, 0.14);
 }
 
-.la-dot::after {
-  content: "";
-  position: absolute;
-  inset: -5px;
-  border-radius: 999px;
-  border: 1px solid currentColor;
-  opacity: 0;
-  animation: none;
-}
-
 .la-host[data-tone="live"] .la-dot {
   background: #0f9d6f;
-  color: rgba(15, 157, 111, 0.5);
   box-shadow: 0 0 0 3px rgba(15, 157, 111, 0.16);
-}
-
-.la-host[data-tone="live"] .la-dot::after {
-  animation: la-pulse 2.4s var(--ease-liquid) infinite;
 }
 
 .la-host[data-tone="ok"] .la-dot {
@@ -838,7 +662,6 @@ body:has(#g-result:not([hidden])) .la-host {
   top: 0;
   border-radius: 999px;
   transform: translate(-50%, -50%) scale(0.2);
-  will-change: transform, opacity;
 }
 
 .la-droplet .la-drop-core {
@@ -908,7 +731,7 @@ html.lite .la-pill { background-color: rgba(255, 255, 255, 0.86); }
 
 @media (max-width: 720px) {
   :root {
-    --la-safe: 62px;
+    --la-safe: 0px;
   }
 
   .la-title {

@@ -109,12 +109,35 @@ def init_db():
         )
         connection.execute("CREATE INDEX IF NOT EXISTS rhythm_student ON rhythm_records(student_id)")
         connection.execute("CREATE INDEX IF NOT EXISTS rhythm_score ON rhythm_records(score DESC)")
-
-
-def mask(student_id):
-    if len(student_id) <= 4:
-        return "**" + student_id[-2:]
-    return "*" * (len(student_id) - 4) + student_id[-4:]
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS reward_ledger (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                serial TEXT NOT NULL UNIQUE,
+                student_id TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+            """
+        )
+        connection.execute("CREATE INDEX IF NOT EXISTS reward_student ON reward_ledger(student_id)")
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS reward_ledger_no_update
+            BEFORE UPDATE ON reward_ledger
+            BEGIN
+                SELECT RAISE(ABORT, 'reward_ledger is immutable');
+            END
+            """
+        )
+        connection.execute(
+            """
+            CREATE TRIGGER IF NOT EXISTS reward_ledger_no_delete
+            BEFORE DELETE ON reward_ledger
+            BEGIN
+                SELECT RAISE(ABORT, 'reward_ledger is immutable');
+            END
+            """
+        )
 
 
 TABLES = {"typing": "records", "rhythm": "rhythm_records"}
@@ -255,7 +278,7 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(HTTPStatus.FORBIDDEN)
             return
         path = urlparse(self.path).path
-        if path not in ("/api/records", "/api/rhythm/records", "/api/dashboard/records"):
+        if path not in ("/api/records", "/api/rhythm/records", "/api/dashboard/records", "/api/rewards"):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         data = self.read_json_body()
@@ -266,6 +289,9 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if path == "/api/dashboard/records":
             self.post_dashboard_record(data)
+            return
+        if path == "/api/rewards":
+            self.post_reward(data)
             return
         try:
             student_id = str(data["student_id"]).strip()
@@ -518,7 +544,7 @@ class Handler(SimpleHTTPRequestHandler):
         for index, row in enumerate(rows):
             entry = {
                 "rank": index + 1,
-                "student": mask(row["student_id"]),
+                "student": row["student_id"],
                 "best": row["best"],
                 "plays": row["plays"],
                 "mine": bool(me) and row["student_id"] == me,
@@ -569,10 +595,84 @@ class Handler(SimpleHTTPRequestHandler):
             return
         self.send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
 
+    def reward_rows(self, connection, student_id=""):
+        if student_id:
+            rows = connection.execute(
+                """
+                SELECT id, serial, student_id, created_at
+                FROM reward_ledger
+                WHERE student_id = ?
+                ORDER BY id ASC
+                """,
+                (student_id,),
+            ).fetchall()
+        else:
+            rows = connection.execute(
+                """
+                SELECT id, serial, student_id, created_at
+                FROM reward_ledger
+                ORDER BY id ASC
+                """
+            ).fetchall()
+        return [dict(row) for row in rows]
+
+    def handle_rewards_get(self, query):
+        student_id = (query.get("student") or [""])[0].strip()
+        if student_id and not STUDENT_ID.match(student_id):
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_student"})
+            return
+        with connect() as connection:
+            entries = self.reward_rows(connection, student_id)
+        self.send_json(HTTPStatus.OK, {"entries": entries, "count": len(entries)})
+
+    def post_reward(self, data):
+        try:
+            student_id = str(data["student_id"]).strip()
+            if not STUDENT_ID.match(student_id):
+                raise ValueError("student_id")
+        except (KeyError, TypeError, ValueError):
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_student"})
+            return
+        created_at = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+        issued = None
+        for _ in range(8):
+            try:
+                with connect() as connection:
+                    connection.execute("BEGIN IMMEDIATE")
+                    next_id = connection.execute(
+                        "SELECT COALESCE(MAX(id), 0) + 1 AS n FROM reward_ledger"
+                    ).fetchone()["n"]
+                    serial = "RW-%06d" % next_id
+                    connection.execute(
+                        """
+                        INSERT INTO reward_ledger (id, serial, student_id, created_at)
+                        VALUES (?, ?, ?, ?)
+                        """,
+                        (next_id, serial, student_id, created_at),
+                    )
+                    issued = {
+                        "id": next_id,
+                        "serial": serial,
+                        "student_id": student_id,
+                        "created_at": created_at,
+                    }
+                break
+            except sqlite3.IntegrityError:
+                issued = None
+        if issued is None:
+            self.send_json(HTTPStatus.CONFLICT, {"error": "issue_failed"})
+            return
+        with connect() as connection:
+            entries = self.reward_rows(connection)
+        self.send_json(HTTPStatus.CREATED, {"issued": issued, "entries": entries, "count": len(entries)})
+
     def handle_api_get(self, path):
         query = parse_qs(urlparse(self.path).query)
         if path == "/api/dashboard":
             self.handle_dashboard_get(query)
+            return
+        if path == "/api/rewards":
+            self.handle_rewards_get(query)
             return
         if path.startswith("/api/rhythm/"):
             self.handle_rhythm_get(path, query)
@@ -617,7 +717,7 @@ class Handler(SimpleHTTPRequestHandler):
                 board.append(
                     {
                         "rank": index + 1,
-                        "student": mask(row["student_id"]),
+                        "student": row["student_id"],
                         "best": row["best"],
                         "plays": row["plays"],
                         "mine": bool(me) and row["student_id"] == me,

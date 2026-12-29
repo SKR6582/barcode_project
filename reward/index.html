@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f8fafc">
+  <title>보상관리대장</title>
+  <link rel="stylesheet" href="/shared/pwstore-theme.css">
+  <style>
+    .page {
+      max-width: 820px;
+      margin: 0 auto;
+      padding: 24px 22px 44px;
+    }
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin: 0 0 16px;
+      flex-wrap: wrap;
+    }
+    nav a {
+      border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.88);
+      background-color: rgba(255, 255, 255, 0.6);
+      padding: 6px 13px;
+      font-size: 12px;
+      font-weight: 650;
+      color: var(--ink-2);
+      text-decoration: none;
+    }
+    nav a:hover { background-color: #fff; color: var(--brand-ink); text-decoration: none; }
+    nav a[aria-current="page"] {
+      background-color: #fff;
+      color: var(--brand-ink);
+      border-color: rgba(107, 167, 214, 0.44);
+    }
+    h1 {
+      margin: 0 0 8px;
+      font-size: clamp(28px, 5vw, 38px);
+      line-height: 1.1;
+      font-weight: 780;
+      letter-spacing: -0.03em;
+    }
+    .lede {
+      margin: 0 0 18px;
+      font-size: 14.5px;
+      line-height: 1.6;
+      color: var(--ink-2);
+    }
+    .panel {
+      border-radius: var(--r-card);
+      padding: 16px 18px 18px;
+      margin-bottom: 14px;
+    }
+    .panel h2 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-2);
+    }
+    form {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      align-items: end;
+    }
+    label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-2);
+    }
+    .field { min-width: 0; }
+    .liquid-btn-primary { min-width: 108px; }
+    .feedback {
+      margin: 10px 0 0;
+      font-size: 13px;
+      color: var(--ink-2);
+    }
+    .feedback.is-error { color: var(--err); }
+    .issued {
+      margin-top: 12px;
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: rgba(234, 244, 251, 0.8);
+      font-variant-numeric: tabular-nums;
+    }
+    .issued b { font-size: 18px; letter-spacing: -0.02em; }
+    .issued span { display: block; margin-top: 2px; font-size: 13px; color: var(--ink-2); }
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .toolbar .liquid-input { flex: 1; }
+    .count {
+      margin: 0 0 8px;
+      font-size: 12px;
+      color: var(--ink-3);
+    }
+    .table-wrap { overflow-x: auto; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-variant-numeric: tabular-nums;
+    }
+    th, td {
+      padding: 9px 8px;
+      text-align: left;
+      font-size: 13.5px;
+      border-bottom: 1px solid rgba(15, 23, 42, 0.08);
+    }
+    th {
+      font-size: 12px;
+      font-weight: 700;
+      color: var(--ink-3);
+    }
+    td.serial { font-weight: 750; letter-spacing: 0.02em; }
+    td.student { font-weight: 700; }
+    tr.is-new td { background: rgba(234, 244, 251, 0.7); }
+    .empty {
+      margin: 8px 0 0;
+      font-size: 13px;
+      color: var(--ink-3);
+    }
+    .note {
+      margin: 14px 0 0;
+      font-size: 12px;
+      line-height: 1.6;
+      color: var(--ink-3);
+    }
+    @media (max-width: 560px) {
+      form { grid-template-columns: 1fr; }
+      .liquid-btn-primary { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <nav aria-label="페이지 이동">
+      <a href="/">홈</a>
+      <a href="/reward/" aria-current="page">보상관리대장</a>
+      <a href="/dashboard/">리더보드</a>
+    </nav>
+
+    <h1>보상관리대장</h1>
+    <p class="lede">학번을 넣으면 시리얼넘버가 발급되고, 시리얼넘버와 학번이 같은 줄에 저장됩니다. 저장된 내용은 바꿀 수 없습니다.</p>
+
+    <section class="panel liquid-glass-card">
+      <h2>학번 등록</h2>
+      <form id="issueForm">
+        <div class="field">
+          <label for="studentInput">학번 (숫자 4자리~12자리)</label>
+          <input class="liquid-input" id="studentInput" name="student_id" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="학번 입력">
+        </div>
+        <button class="liquid-btn liquid-btn-primary" id="issueBtn" type="submit">등록</button>
+      </form>
+      <p class="feedback" id="feedback">학번을 입력하고 등록을 누르세요.</p>
+      <div class="issued" id="issuedBox" hidden>
+        <b id="issuedSerial"></b>
+        <span id="issuedStudent"></span>
+      </div>
+    </section>
+
+    <section class="panel liquid-glass-card">
+      <h2>발급 목록</h2>
+      <div class="toolbar">
+        <input class="liquid-input" id="searchInput" type="search" inputmode="numeric" autocomplete="off" placeholder="학번으로 찾기" aria-label="학번으로 찾기">
+      </div>
+      <p class="count" id="countLabel">0건</p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">시리얼넘버</th>
+              <th scope="col">학번</th>
+              <th scope="col">등록 시각</th>
+            </tr>
+          </thead>
+          <tbody id="ledgerBody"></tbody>
+        </table>
+      </div>
+      <p class="empty" id="emptyLabel">아직 등록된 보상이 없습니다.</p>
+    </section>
+
+    <p class="note">기록은 이 컴퓨터의 SQLite 파일에 저장됩니다. 등록된 행은 수정하거나 삭제할 수 없습니다.</p>
+  </main>
+  <script>
+    (function () {
+      "use strict";
+      var studentPattern = /^[0-9]{4,12}$/;
+      var form = document.getElementById("issueForm");
+      var studentInput = document.getElementById("studentInput");
+      var issueBtn = document.getElementById("issueBtn");
+      var feedback = document.getElementById("feedback");
+      var issuedBox = document.getElementById("issuedBox");
+      var issuedSerial = document.getElementById("issuedSerial");
+      var issuedStudent = document.getElementById("issuedStudent");
+      var searchInput = document.getElementById("searchInput");
+      var countLabel = document.getElementById("countLabel");
+      var ledgerBody = document.getElementById("ledgerBody");
+      var emptyLabel = document.getElementById("emptyLabel");
+      var entries = [];
+      var highlightId = 0;
+
+      function setFeedback(text, isError) {
+        feedback.textContent = text;
+        feedback.className = isError ? "feedback is-error" : "feedback";
+      }
+
+      function formatTime(value) {
+        if (!value) return "";
+        return String(value).replace("T", " ").replace(/\+.+$/, "");
+      }
+
+      function formatSerial(serial) {
+        var match = String(serial || "").match(/(\d+)\s*$/);
+        if (!match) return String(serial || "");
+        return String(parseInt(match[1], 10)) + "#";
+      }
+
+      function visibleEntries() {
+        var query = String(searchInput.value || "").replace(/\D/g, "");
+        if (!query) return entries;
+        return entries.filter(function (row) {
+          return String(row.student_id).indexOf(query) !== -1;
+        });
+      }
+
+      function render() {
+        var rows = visibleEntries();
+        ledgerBody.textContent = "";
+        rows.forEach(function (row) {
+          var tr = document.createElement("tr");
+          if (row.id === highlightId) tr.className = "is-new";
+          var serial = document.createElement("td");
+          var student = document.createElement("td");
+          var created = document.createElement("td");
+          serial.className = "serial";
+          student.className = "student";
+          serial.textContent = formatSerial(row.serial);
+          student.textContent = row.student_id;
+          created.textContent = formatTime(row.created_at);
+          tr.append(serial, student, created);
+          ledgerBody.appendChild(tr);
+        });
+        countLabel.textContent = rows.length + "건";
+        emptyLabel.hidden = rows.length > 0;
+        emptyLabel.textContent = searchInput.value
+          ? "해당 학번으로 등록된 보상이 없습니다."
+          : "아직 등록된 보상이 없습니다.";
+      }
+
+      function loadLedger() {
+        return fetch("/api/rewards")
+          .then(function (res) {
+            if (!res.ok) throw new Error("http " + res.status);
+            return res.json();
+          })
+          .then(function (data) {
+            entries = data.entries || [];
+            render();
+          });
+      }
+
+      form.addEventListener("submit", function (event) {
+        event.preventDefault();
+        var studentId = String(studentInput.value || "").replace(/\D/g, "");
+        studentInput.value = studentId;
+        if (!studentPattern.test(studentId)) {
+          setFeedback("학번은 숫자 4자리에서 12자리여야 합니다.", true);
+          studentInput.focus();
+          return;
+        }
+        issueBtn.disabled = true;
+        setFeedback("등록하는 중입니다.", false);
+        fetch("/api/rewards", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ student_id: studentId })
+        })
+          .then(function (res) {
+            return res.json().then(function (data) {
+              return { ok: res.ok, status: res.status, data: data };
+            });
+          })
+          .then(function (result) {
+            if (!result.ok) {
+              throw new Error(result.data && result.data.error ? result.data.error : "http " + result.status);
+            }
+            var issued = result.data.issued;
+            entries = result.data.entries || [];
+            highlightId = issued.id;
+            issuedSerial.textContent = formatSerial(issued.serial);
+            issuedStudent.textContent = "학번 " + issued.student_id;
+            issuedBox.hidden = false;
+            searchInput.value = "";
+            render();
+            setFeedback("저장했습니다. 시리얼넘버 " + formatSerial(issued.serial) + ", 학번 " + issued.student_id, false);
+            studentInput.value = "";
+            studentInput.focus();
+          })
+          .catch(function () {
+            setFeedback("등록하지 못했습니다. 서버가 켜져 있는지 확인하세요.", true);
+          })
+          .then(function () {
+            issueBtn.disabled = false;
+          });
+      });
+
+      searchInput.addEventListener("input", render);
+
+      loadLedger().catch(function () {
+        setFeedback("목록을 불러오지 못했습니다. 서버가 켜져 있는지 확인하세요.", true);
+      });
+    })();
+  </script>
+</body>
+</html>
