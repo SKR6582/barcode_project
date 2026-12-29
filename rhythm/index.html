@@ -642,9 +642,6 @@
         <input id="entry-id" name="entry-id" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="12" placeholder="예: 20616">
         <p id="entry-feedback">학번 숫자를 입력하고 시작 버튼을 누르세요.</p>
         <button id="entry-submit" class="primary" type="submit">학번 등록하고 시작</button>
-        <button id="entry-resume" type="button" hidden></button>
-        <button id="entry-guest" class="ghost" type="button">기록 없이 연습하기</button>
-        <button id="entry-cancel" class="ghost" type="button" hidden>취소</button>
       </form>
     </div>
   </div>
@@ -665,9 +662,8 @@
       <button id="r-apply" type="button" hidden>추천 보정값 적용</button>
       <p id="r-save"></p>
       <button id="r-retry" type="button" hidden>저장 다시 시도</button>
-      <button id="g-restart" class="primary" type="button">같은 학번으로 다시 하기</button>
-      <button id="g-next-player" type="button">다음 참가자 (학번 변경)</button>
-      <p class="keys">Enter, Space 또는 지우기 칸을 누르면 같은 참가자로 다시 시작합니다.</p>
+      <button id="g-home" class="primary" type="button">처음으로 가기</button>
+      <p class="keys">Enter, Space 또는 지우기 칸을 누르면 처음으로 돌아갑니다.</p>
     </div>
   </div>
 
@@ -723,15 +719,11 @@
       rApply: document.getElementById("r-apply"),
       rSave: document.getElementById("r-save"),
       rRetry: document.getElementById("r-retry"),
-      restart: document.getElementById("g-restart"),
-      nextPlayer: document.getElementById("g-next-player"),
+      home: document.getElementById("g-home"),
       entryModal: document.getElementById("entry-modal"),
       entryForm: document.getElementById("entry-form"),
       entryInput: document.getElementById("entry-id"),
       entryFeedback: document.getElementById("entry-feedback"),
-      entryResume: document.getElementById("entry-resume"),
-      entryGuest: document.getElementById("entry-guest"),
-      entryCancel: document.getElementById("entry-cancel"),
       studentBadge: document.getElementById("student-badge"),
       studentCurrent: document.getElementById("student-current"),
       studentNote: document.getElementById("student-note"),
@@ -976,7 +968,7 @@
       drawMeter(width);
 
       if (state.status === "idle" && !entryOpen) {
-        const who = studentId ? "참가자 " + studentId + " · " : "연습 모드 · ";
+        const who = studentId ? "참가자 " + studentId + " · " : "";
         context.fillStyle = "rgba(13,14,18,0.6)";
         context.fillRect(0, height * 0.38, width, 96);
         context.fillStyle = "#eceef3";
@@ -1028,9 +1020,9 @@
       els.bar.style.transform = "scaleX(" + progress.toFixed(4) + ")";
       els.studentChange.disabled = state.status === "running";
       let message = "";
-      if (entryOpen) message = "먼저 참가자 학번을 입력하거나 연습 모드를 선택하세요.";
+      if (entryOpen) message = "먼저 참가자 학번을 입력하세요.";
       else if (state.status === "idle") {
-        const who = studentId ? "참가자 " + studentId + " 준비됨 — " : "연습 모드 (기록 미저장) — ";
+        const who = studentId ? "참가자 " + studentId + " 준비됨 — " : "";
         message = notice || who + "키보드는 1 2 3 4 (또는 D F J K), 카메라는 각 칸을 누릅니다. 노트 " + state.notes.length + "개, 약 " + Math.round(state.endAt / 1000) + "초.";
       } else if (state.status === "running") message = "빈 칸을 눌러도 점수는 깎이지 않지만 놓친 블록은 콤보가 끊깁니다.";
       setText(els.message, message);
@@ -1051,10 +1043,10 @@
     // Ignore camera and keyboard game inputs until the pre-game student modal is confirmed.
     function press(column, source) {
       const now = performance.now();
-      if (entryOpen || now < readyAt) return true;
+      if (entryOpen || now < readyAt || !studentId) return true;
       if (column < 1 || column > 4) return true;
       if (state.status === "done") {
-        if (source === "camera" && column === 4 && now - doneAt > 1500) resetGame();
+        if (source === "camera" && column === 4 && now - doneAt > 1500) goHome();
         return true;
       }
       laneFlash[column] = now;
@@ -1123,7 +1115,7 @@
       const outcome = RhythmGame.updateBest(currentBest(), result.score);
       if (studentId) myBest = outcome.best;
       else if (outcome.improved) localStorage.setItem(bestKey, String(outcome.best));
-      setText(els.rPlayer, studentId ? "학번 " + studentId : "연습 모드");
+      setText(els.rPlayer, studentId ? "학번 " + studentId : "");
       setText(els.rGrade, result.grade);
       setText(els.rScore, result.score.toLocaleString("ko-KR") + " / " + RhythmGame.maxScore(state).toLocaleString("ko-KR"));
       setText(els.rAccuracy, percent(result.accuracy));
@@ -1136,8 +1128,6 @@
       suggestion = advice.next;
       setText(els.rTiming, advice.text);
       els.rApply.hidden = !suggestion;
-      setText(els.restart, studentId ? "같은 학번(" + studentId + ")으로 다시 하기" : "연습 모드로 다시 하기");
-      setText(els.nextPlayer, studentId ? "다음 참가자 (학번 변경)" : "학번 등록하고 하기");
       els.result.hidden = false;
       submitResult(result);
     }
@@ -1166,13 +1156,7 @@
     document.addEventListener("keydown", (event) => {
       unlockAudio();
       if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-      if (entryOpen) {
-        if (event.key === "Escape" && !els.entryCancel.hidden) {
-          event.preventDefault();
-          closeEntryModal();
-        }
-        return;
-      }
+      if (entryOpen) return;
       if (typingInField(event.target)) return;
       const now = performance.now();
       if (now < readyAt) return;
@@ -1180,10 +1164,11 @@
       if (state.status === "done") {
         if (startKey && now - doneAt > 300) {
           event.preventDefault();
-          resetGame();
+          goHome();
         }
         return;
       }
+      if (!studentId) return;
       if (startKey) {
         event.preventDefault();
         if (state.status === "idle") startGame(now);
@@ -1217,16 +1202,16 @@
       els.sound.blur();
     });
 
-    els.restart.addEventListener("click", () => {
-      resetGame();
-      els.restart.blur();
-    });
-
-    els.nextPlayer.addEventListener("click", () => {
+    function goHome() {
       sessionStorage.removeItem(sessionStudentKey);
       resetGame();
       applyStudent("", false);
-      openEntryModal(false);
+      openEntryModal();
+    }
+
+    els.home.addEventListener("click", () => {
+      goHome();
+      els.home.blur();
     });
 
     els.rApply.addEventListener("click", () => {
@@ -1302,7 +1287,7 @@
     }
 
     function renderParticipantCard() {
-      if (!playerConfirmed) {
+      if (!playerConfirmed || !studentId) {
         els.studentBadge.className = "badge";
         els.studentBadge.textContent = "대기 중";
         els.studentCurrent.className = "player-id dim";
@@ -1311,28 +1296,19 @@
         els.studentChange.textContent = "학번 입력";
         return;
       }
-      if (studentId) {
-        els.studentBadge.className = "badge saved";
-        els.studentBadge.textContent = "기록 저장";
-        els.studentCurrent.className = "player-id";
-        els.studentCurrent.textContent = "학번 " + studentId;
-        els.studentNote.textContent = "게임이 끝나면 이 학번으로 결과가 자동 저장됩니다.";
-        els.studentChange.textContent = "참가자 변경";
-        return;
-      }
-      els.studentBadge.className = "badge practice";
-      els.studentBadge.textContent = "연습 모드";
-      els.studentCurrent.className = "player-id dim";
-      els.studentCurrent.textContent = "기록 없이 연습";
-      els.studentNote.textContent = "연습 모드에서는 기록과 순위가 저장되지 않습니다.";
-      els.studentChange.textContent = "학번 등록하기";
+      els.studentBadge.className = "badge saved";
+      els.studentBadge.textContent = "기록 저장";
+      els.studentCurrent.className = "player-id";
+      els.studentCurrent.textContent = "학번 " + studentId;
+      els.studentNote.textContent = "게임이 끝나면 이 학번으로 결과가 자동 저장됩니다.";
+      els.studentChange.textContent = "참가자 변경";
     }
 
     function applyStudent(value, confirmed) {
       studentId = value;
-      playerConfirmed = confirmed;
-      if (value) sessionStorage.setItem(sessionStudentKey, value);
-      else if (confirmed) sessionStorage.removeItem(sessionStudentKey);
+      playerConfirmed = Boolean(confirmed && studentPattern.test(value));
+      if (studentId) sessionStorage.setItem(sessionStudentKey, studentId);
+      else sessionStorage.removeItem(sessionStudentKey);
       renderParticipantCard();
       myBest = 0;
       refreshMine();
@@ -1345,22 +1321,12 @@
       els.entryInput.classList.toggle("invalid", Boolean(isError));
     }
 
-    function openEntryModal(canCancel) {
+    function openEntryModal() {
       if (state && state.status === "running") return;
       entryOpen = true;
       els.entryModal.hidden = false;
       els.entryInput.value = "";
       setEntryFeedback("학번 숫자를 입력하고 시작 버튼을 누르세요.", false);
-      const savedSession = sessionStorage.getItem(sessionStudentKey) || "";
-      if (studentPattern.test(savedSession) && (!canCancel || savedSession !== studentId)) {
-        els.entryResume.hidden = false;
-        els.entryResume.textContent = "현재 참가자(" + savedSession + ")로 계속하기";
-        els.entryResume.dataset.student = savedSession;
-      } else {
-        els.entryResume.hidden = true;
-        els.entryResume.dataset.student = "";
-      }
-      els.entryCancel.hidden = !canCancel;
       window.setTimeout(() => els.entryInput.focus(), 0);
     }
 
@@ -1394,7 +1360,7 @@
 
     function submitResult(result) {
       if (!studentId) {
-        els.rSave.textContent = "연습 모드 — 학번 미등록으로 기록을 저장하지 않았습니다.";
+        els.rSave.textContent = "학번이 없어 기록을 저장하지 않았습니다.";
         els.rRetry.hidden = true;
         return;
       }
@@ -1438,28 +1404,9 @@
       closeEntryModal();
     });
 
-    els.entryResume.addEventListener("click", () => {
-      unlockAudio();
-      const value = els.entryResume.dataset.student || "";
-      if (!studentPattern.test(value)) return;
-      applyStudent(value, true);
-      closeEntryModal();
-    });
-
-    els.entryGuest.addEventListener("click", () => {
-      unlockAudio();
-      applyStudent("", true);
-      closeEntryModal();
-    });
-
-    els.entryCancel.addEventListener("click", () => {
-      if (!playerConfirmed) return;
-      closeEntryModal();
-    });
-
     els.studentChange.addEventListener("click", () => {
       if (state.status === "running") return;
-      openEntryModal(playerConfirmed);
+      openEntryModal();
     });
 
     function overheadViews() {
@@ -1532,7 +1479,7 @@
     setOffset("keyboard", offsets.keyboard);
     resetGame();
     applyStudent("", false);
-    openEntryModal(false);
+    openEntryModal();
     requestAnimationFrame(loop);
     startEngine();
   </script>

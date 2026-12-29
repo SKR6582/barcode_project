@@ -66,6 +66,11 @@
       gap: 8px;
       align-items: end;
     }
+    .fields {
+      display: grid;
+      gap: 8px;
+      min-width: 0;
+    }
     label {
       display: block;
       margin-bottom: 6px;
@@ -97,6 +102,30 @@
       margin-bottom: 10px;
     }
     .toolbar .liquid-input { flex: 1; }
+    .toolbar .liquid-btn { flex: none; min-width: 72px; }
+    td.actions, th.actions { width: 1%; white-space: nowrap; text-align: right; }
+    .row-actions { display: flex; justify-content: flex-end; gap: 6px; }
+    .row-actions .liquid-btn { min-width: 56px; padding: 6px 10px; font-size: 12px; }
+    .edit-box {
+      display: none;
+      margin: 0 0 12px;
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: rgba(234, 244, 251, 0.8);
+    }
+    .edit-box.is-open { display: block; }
+    .edit-box h3 {
+      margin: 0 0 10px;
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--ink-2);
+    }
+    .edit-actions {
+      display: flex;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .edit-actions .liquid-btn { min-width: 72px; }
     .count {
       margin: 0 0 8px;
       font-size: 12px;
@@ -121,6 +150,7 @@
     }
     td.serial { font-weight: 750; letter-spacing: 0.02em; }
     td.student { font-weight: 700; }
+    td.reward { color: var(--ink); }
     tr.is-new td { background: rgba(234, 244, 251, 0.7); }
     .empty {
       margin: 8px 0 0;
@@ -148,28 +178,54 @@
     </nav>
 
     <h1>보상관리대장</h1>
-    <p class="lede">학번을 넣으면 시리얼넘버가 발급되고, 시리얼넘버와 학번이 같은 줄에 저장됩니다. 저장된 내용은 바꿀 수 없습니다.</p>
+    <p class="lede">학번과 보상 내용을 넣으면 시리얼넘버가 발급됩니다. 목록에서 수정하거나 한 줄씩 삭제할 수 있습니다.</p>
 
     <section class="panel liquid-glass-card">
-      <h2>학번 등록</h2>
+      <h2>보상 등록</h2>
       <form id="issueForm">
-        <div class="field">
-          <label for="studentInput">학번 (숫자 4자리~12자리)</label>
-          <input class="liquid-input" id="studentInput" name="student_id" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="학번 입력">
+        <div class="fields">
+          <div class="field">
+            <label for="studentInput">학번 (숫자 4자리~12자리)</label>
+            <input class="liquid-input" id="studentInput" name="student_id" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="학번 입력">
+          </div>
+          <div class="field">
+            <label for="rewardInput">보상 내용</label>
+            <input class="liquid-input" id="rewardInput" name="reward" autocomplete="off" maxlength="80" placeholder="어떤 보상인지 입력">
+          </div>
         </div>
         <button class="liquid-btn liquid-btn-primary" id="issueBtn" type="submit">등록</button>
       </form>
-      <p class="feedback" id="feedback">학번을 입력하고 등록을 누르세요.</p>
+      <p class="feedback" id="feedback">학번과 보상 내용을 입력하고 등록을 누르세요.</p>
       <div class="issued" id="issuedBox" hidden>
         <b id="issuedSerial"></b>
         <span id="issuedStudent"></span>
+        <span id="issuedReward"></span>
       </div>
     </section>
 
     <section class="panel liquid-glass-card">
       <h2>발급 목록</h2>
       <div class="toolbar">
-        <input class="liquid-input" id="searchInput" type="search" inputmode="numeric" autocomplete="off" placeholder="학번으로 찾기" aria-label="학번으로 찾기">
+        <input class="liquid-input" id="searchInput" type="search" autocomplete="off" placeholder="학번 또는 보상 내용으로 찾기" aria-label="학번 또는 보상 내용으로 찾기">
+        <button class="liquid-btn" id="editToggle" type="button">편집</button>
+      </div>
+      <div class="edit-box" id="editBox">
+        <h3 id="editTitle">기록 수정</h3>
+        <div class="fields">
+          <div class="field">
+            <label for="editStudentInput">학번 (숫자 4자리~12자리)</label>
+            <input class="liquid-input" id="editStudentInput" inputmode="numeric" autocomplete="off" maxlength="12">
+          </div>
+          <div class="field">
+            <label for="editRewardInput">보상 내용</label>
+            <input class="liquid-input" id="editRewardInput" autocomplete="off" maxlength="80">
+          </div>
+        </div>
+        <div class="edit-actions">
+          <button class="liquid-btn liquid-btn-primary" id="editSave" type="button">저장</button>
+          <button class="liquid-btn" id="editCancel" type="button">취소</button>
+        </div>
+        <p class="feedback" id="editFeedback"></p>
       </div>
       <p class="count" id="countLabel">0건</p>
       <div class="table-wrap">
@@ -178,7 +234,9 @@
             <tr>
               <th scope="col">시리얼넘버</th>
               <th scope="col">학번</th>
+              <th scope="col">보상 내용</th>
               <th scope="col">등록 시각</th>
+              <th class="actions" scope="col" id="actionsHead" hidden>관리</th>
             </tr>
           </thead>
           <tbody id="ledgerBody"></tbody>
@@ -187,7 +245,7 @@
       <p class="empty" id="emptyLabel">아직 등록된 보상이 없습니다.</p>
     </section>
 
-    <p class="note">기록은 이 컴퓨터의 SQLite 파일에 저장됩니다. 등록된 행은 수정하거나 삭제할 수 없습니다.</p>
+    <p class="note">기록은 이 컴퓨터의 SQLite 파일에 저장됩니다.</p>
   </main>
   <script>
     (function () {
@@ -195,17 +253,30 @@
       var studentPattern = /^[0-9]{4,12}$/;
       var form = document.getElementById("issueForm");
       var studentInput = document.getElementById("studentInput");
+      var rewardInput = document.getElementById("rewardInput");
       var issueBtn = document.getElementById("issueBtn");
       var feedback = document.getElementById("feedback");
       var issuedBox = document.getElementById("issuedBox");
       var issuedSerial = document.getElementById("issuedSerial");
       var issuedStudent = document.getElementById("issuedStudent");
+      var issuedReward = document.getElementById("issuedReward");
       var searchInput = document.getElementById("searchInput");
       var countLabel = document.getElementById("countLabel");
       var ledgerBody = document.getElementById("ledgerBody");
       var emptyLabel = document.getElementById("emptyLabel");
+      var editToggle = document.getElementById("editToggle");
+      var editBox = document.getElementById("editBox");
+      var editTitle = document.getElementById("editTitle");
+      var editStudentInput = document.getElementById("editStudentInput");
+      var editRewardInput = document.getElementById("editRewardInput");
+      var editSave = document.getElementById("editSave");
+      var editCancel = document.getElementById("editCancel");
+      var editFeedback = document.getElementById("editFeedback");
+      var actionsHead = document.getElementById("actionsHead");
       var entries = [];
       var highlightId = 0;
+      var editing = false;
+      var editingId = 0;
 
       function setFeedback(text, isError) {
         feedback.textContent = text;
@@ -224,35 +295,167 @@
       }
 
       function visibleEntries() {
-        var query = String(searchInput.value || "").replace(/\D/g, "");
-        if (!query) return entries;
+        var raw = String(searchInput.value || "").trim();
+        var digits = raw.replace(/\D/g, "");
+        if (!raw) return entries;
         return entries.filter(function (row) {
-          return String(row.student_id).indexOf(query) !== -1;
+          if (digits && String(row.student_id).indexOf(digits) !== -1) return true;
+          return String(row.reward || "").indexOf(raw) !== -1;
         });
+      }
+
+      function setEditFeedback(text, isError) {
+        editFeedback.textContent = text;
+        editFeedback.className = isError ? "feedback is-error" : "feedback";
+      }
+
+      function closeEditor() {
+        editingId = 0;
+        editBox.classList.remove("is-open");
+        setEditFeedback("", false);
+      }
+
+      function openEditor(row) {
+        editingId = row.id;
+        editTitle.textContent = formatSerial(row.serial) + " 수정";
+        editStudentInput.value = row.student_id;
+        editRewardInput.value = row.reward || "";
+        editBox.classList.add("is-open");
+        setEditFeedback("", false);
+        editStudentInput.focus();
+      }
+
+      function setEditing(next) {
+        editing = next;
+        editToggle.textContent = editing ? "완료" : "편집";
+        actionsHead.hidden = !editing;
+        if (!editing) closeEditor();
+        render();
       }
 
       function render() {
         var rows = visibleEntries();
         ledgerBody.textContent = "";
+        actionsHead.hidden = !editing;
         rows.forEach(function (row) {
           var tr = document.createElement("tr");
           if (row.id === highlightId) tr.className = "is-new";
           var serial = document.createElement("td");
           var student = document.createElement("td");
+          var reward = document.createElement("td");
           var created = document.createElement("td");
           serial.className = "serial";
           student.className = "student";
+          reward.className = "reward";
           serial.textContent = formatSerial(row.serial);
           student.textContent = row.student_id;
+          reward.textContent = row.reward || "";
           created.textContent = formatTime(row.created_at);
-          tr.append(serial, student, created);
+          tr.append(serial, student, reward, created);
+          if (editing) {
+            var actions = document.createElement("td");
+            var wrap = document.createElement("div");
+            var editBtn = document.createElement("button");
+            var deleteBtn = document.createElement("button");
+            actions.className = "actions";
+            wrap.className = "row-actions";
+            editBtn.className = "liquid-btn";
+            deleteBtn.className = "liquid-btn";
+            editBtn.type = "button";
+            deleteBtn.type = "button";
+            editBtn.textContent = "수정";
+            deleteBtn.textContent = "삭제";
+            editBtn.setAttribute("aria-label", formatSerial(row.serial) + " 수정");
+            deleteBtn.setAttribute("aria-label", formatSerial(row.serial) + " 삭제");
+            editBtn.addEventListener("click", function () { openEditor(row); });
+            deleteBtn.addEventListener("click", function () { deleteRow(row); });
+            wrap.append(editBtn, deleteBtn);
+            actions.appendChild(wrap);
+            tr.appendChild(actions);
+          }
           ledgerBody.appendChild(tr);
         });
         countLabel.textContent = rows.length + "건";
         emptyLabel.hidden = rows.length > 0;
         emptyLabel.textContent = searchInput.value
-          ? "해당 학번으로 등록된 보상이 없습니다."
+          ? "해당하는 보상이 없습니다."
           : "아직 등록된 보상이 없습니다.";
+      }
+
+      function deleteRow(row) {
+        if (!window.confirm(formatSerial(row.serial) + " 기록을 삭제할까요?")) return;
+        fetch("/api/rewards/" + row.id, { method: "DELETE" })
+          .then(function (res) {
+            return res.json().then(function (data) {
+              return { ok: res.ok, data: data };
+            });
+          })
+          .then(function (result) {
+            if (!result.ok) throw new Error("delete_failed");
+            entries = result.data.entries || [];
+            if (editingId === row.id) closeEditor();
+            if (highlightId === row.id) {
+              highlightId = 0;
+              issuedBox.hidden = true;
+            }
+            render();
+            setFeedback("삭제했습니다. 시리얼넘버 " + formatSerial(row.serial), false);
+          })
+          .catch(function () {
+            setFeedback("삭제하지 못했습니다. 서버가 켜져 있는지 확인하세요.", true);
+          });
+      }
+
+      function saveEdit() {
+        var studentId = String(editStudentInput.value || "").replace(/\D/g, "");
+        var reward = String(editRewardInput.value || "").trim();
+        editStudentInput.value = studentId;
+        editRewardInput.value = reward;
+        if (!studentPattern.test(studentId)) {
+          setEditFeedback("학번은 숫자 4자리에서 12자리여야 합니다.", true);
+          editStudentInput.focus();
+          return;
+        }
+        if (!reward) {
+          setEditFeedback("보상 내용을 입력하세요.", true);
+          editRewardInput.focus();
+          return;
+        }
+        editSave.disabled = true;
+        fetch("/api/rewards/" + editingId, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ student_id: studentId, reward: reward })
+        })
+          .then(function (res) {
+            return res.json().then(function (data) {
+              return { ok: res.ok, data: data };
+            });
+          })
+          .then(function (result) {
+            if (!result.ok) {
+              throw new Error(result.data && result.data.error ? result.data.error : "save_failed");
+            }
+            entries = result.data.entries || [];
+            highlightId = editingId;
+            closeEditor();
+            render();
+            setFeedback("수정했습니다. 학번 " + studentId + ", 보상 " + reward, false);
+          })
+          .catch(function (error) {
+            if (error && error.message === "invalid_reward") {
+              setEditFeedback("보상 내용을 입력하세요.", true);
+              return;
+            }
+            if (error && error.message === "invalid_student") {
+              setEditFeedback("학번은 숫자 4자리에서 12자리여야 합니다.", true);
+              return;
+            }
+            setEditFeedback("수정하지 못했습니다. 서버가 켜져 있는지 확인하세요.", true);
+          })
+          .then(function () {
+            editSave.disabled = false;
+          });
       }
 
       function loadLedger() {
@@ -270,10 +473,17 @@
       form.addEventListener("submit", function (event) {
         event.preventDefault();
         var studentId = String(studentInput.value || "").replace(/\D/g, "");
+        var reward = String(rewardInput.value || "").trim();
         studentInput.value = studentId;
+        rewardInput.value = reward;
         if (!studentPattern.test(studentId)) {
           setFeedback("학번은 숫자 4자리에서 12자리여야 합니다.", true);
           studentInput.focus();
+          return;
+        }
+        if (!reward) {
+          setFeedback("보상 내용을 입력하세요.", true);
+          rewardInput.focus();
           return;
         }
         issueBtn.disabled = true;
@@ -281,7 +491,7 @@
         fetch("/api/rewards", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ student_id: studentId })
+          body: JSON.stringify({ student_id: studentId, reward: reward })
         })
           .then(function (res) {
             return res.json().then(function (data) {
@@ -297,14 +507,21 @@
             highlightId = issued.id;
             issuedSerial.textContent = formatSerial(issued.serial);
             issuedStudent.textContent = "학번 " + issued.student_id;
+            issuedReward.textContent = issued.reward || "";
             issuedBox.hidden = false;
             searchInput.value = "";
             render();
-            setFeedback("저장했습니다. 시리얼넘버 " + formatSerial(issued.serial) + ", 학번 " + issued.student_id, false);
+            setFeedback("저장했습니다. 시리얼넘버 " + formatSerial(issued.serial) + ", 학번 " + issued.student_id + ", 보상 " + (issued.reward || ""), false);
             studentInput.value = "";
+            rewardInput.value = "";
             studentInput.focus();
           })
-          .catch(function () {
+          .catch(function (error) {
+            if (error && error.message === "invalid_reward") {
+              setFeedback("보상 내용을 입력하세요.", true);
+              rewardInput.focus();
+              return;
+            }
             setFeedback("등록하지 못했습니다. 서버가 켜져 있는지 확인하세요.", true);
           })
           .then(function () {
@@ -313,6 +530,9 @@
       });
 
       searchInput.addEventListener("input", render);
+      editToggle.addEventListener("click", function () { setEditing(!editing); });
+      editSave.addEventListener("click", saveEdit);
+      editCancel.addEventListener("click", closeEditor);
 
       loadLedger().catch(function () {
         setFeedback("목록을 불러오지 못했습니다. 서버가 켜져 있는지 확인하세요.", true);

@@ -18,7 +18,7 @@ DB_PATH = DATA_DIR / "records.sqlite3"
 HOST = os.environ.get("HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT", "8765"))
 STUDENT_ID = re.compile(r"^[0-9]{4,12}$")
-BLOCKED_PREFIXES = ("/data", "/.git", "/.cursor", "/server.py", "/.gitignore", "/start_server.bat")
+BLOCKED_PREFIXES = ("/data", "/.git", "/.cursor", "/server.py", "/.gitignore", "/start_server.bat", "/rhythm")
 MAX_BODY = 2048
 
 
@@ -115,32 +115,46 @@ def init_db():
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 serial TEXT NOT NULL UNIQUE,
                 student_id TEXT NOT NULL,
+                reward TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL
             )
             """
         )
+        reward_columns = {
+            row["name"] for row in connection.execute("PRAGMA table_info(reward_ledger)")
+        }
+        if "reward" not in reward_columns:
+            connection.execute(
+                "ALTER TABLE reward_ledger ADD COLUMN reward TEXT NOT NULL DEFAULT ''"
+            )
         connection.execute("CREATE INDEX IF NOT EXISTS reward_student ON reward_ledger(student_id)")
+        connection.execute("DROP TRIGGER IF EXISTS reward_ledger_no_update")
+        connection.execute("DROP TRIGGER IF EXISTS reward_ledger_no_delete")
         connection.execute(
             """
-            CREATE TRIGGER IF NOT EXISTS reward_ledger_no_update
-            BEFORE UPDATE ON reward_ledger
-            BEGIN
-                SELECT RAISE(ABORT, 'reward_ledger is immutable');
-            END
+            CREATE TABLE IF NOT EXISTS reward_counter (
+                id INTEGER PRIMARY KEY CHECK (id = 1),
+                next_id INTEGER NOT NULL
+            )
             """
         )
-        connection.execute(
-            """
-            CREATE TRIGGER IF NOT EXISTS reward_ledger_no_delete
-            BEFORE DELETE ON reward_ledger
-            BEGIN
-                SELECT RAISE(ABORT, 'reward_ledger is immutable');
-            END
-            """
-        )
+        counter = connection.execute("SELECT next_id FROM reward_counter WHERE id = 1").fetchone()
+        if not counter:
+            max_id = connection.execute(
+                "SELECT COALESCE(MAX(id), 0) AS n FROM reward_ledger"
+            ).fetchone()["n"]
+            max_serial = 0
+            for serial_row in connection.execute("SELECT serial FROM reward_ledger"):
+                match = re.search(r"(\d+)$", serial_row["serial"] or "")
+                if match:
+                    max_serial = max(max_serial, int(match.group(1)))
+            connection.execute(
+                "INSERT INTO reward_counter (id, next_id) VALUES (1, ?)",
+                (max(max_id, max_serial) + 1,),
+            )
 
 
-TABLES = {"typing": "records", "rhythm": "rhythm_records"}
+TABLES = {"typing": "records"}
 
 
 def standing(connection, student_id, game="typing"):
@@ -278,14 +292,11 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(HTTPStatus.FORBIDDEN)
             return
         path = urlparse(self.path).path
-        if path not in ("/api/records", "/api/rhythm/records", "/api/dashboard/records", "/api/rewards"):
+        if path not in ("/api/records", "/api/dashboard/records", "/api/rewards"):
             self.send_error(HTTPStatus.NOT_FOUND)
             return
         data = self.read_json_body()
         if data is None:
-            return
-        if path == "/api/rhythm/records":
-            self.post_rhythm(data)
             return
         if path == "/api/dashboard/records":
             self.post_dashboard_record(data)
@@ -356,6 +367,13 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(HTTPStatus.FORBIDDEN)
             return
         path = urlparse(self.path).path
+        reward_match = re.match(r"^/api/rewards/([0-9]+)$", path)
+        if reward_match:
+            data = self.read_json_body()
+            if data is None:
+                return
+            self.put_reward(int(reward_match.group(1)), data)
+            return
         match = re.match(r"^/api/dashboard/records/([0-9]+)$", path)
         if not match:
             self.send_error(HTTPStatus.NOT_FOUND)
@@ -370,6 +388,10 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(HTTPStatus.FORBIDDEN)
             return
         parsed = urlparse(self.path)
+        reward_match = re.match(r"^/api/rewards/([0-9]+)$", parsed.path)
+        if reward_match:
+            self.delete_reward(int(reward_match.group(1)))
+            return
         match = re.match(r"^/api/dashboard/records/([0-9]+)$", parsed.path)
         if not match:
             self.send_error(HTTPStatus.NOT_FOUND)
@@ -599,7 +621,7 @@ class Handler(SimpleHTTPRequestHandler):
         if student_id:
             rows = connection.execute(
                 """
-                SELECT id, serial, student_id, created_at
+                SELECT id, serial, student_id, reward, created_at
                 FROM reward_ledger
                 WHERE student_id = ?
                 ORDER BY id ASC
@@ -609,7 +631,7 @@ class Handler(SimpleHTTPRequestHandler):
         else:
             rows = connection.execute(
                 """
-                SELECT id, serial, student_id, created_at
+                SELECT id, serial, student_id, reward, created_at
                 FROM reward_ledger
                 ORDER BY id ASC
                 """
@@ -630,8 +652,12 @@ class Handler(SimpleHTTPRequestHandler):
             student_id = str(data["student_id"]).strip()
             if not STUDENT_ID.match(student_id):
                 raise ValueError("student_id")
-        except (KeyError, TypeError, ValueError):
-            self.send_json(HTTPStatus.BAD_REQUEST, {"error": "invalid_student"})
+            reward = str(data.get("reward") or "").strip()
+            if not reward or len(reward) > 80:
+                raise ValueError("reward")
+        except (KeyError, TypeError, ValueError) as error:
+            code = "invalid_reward" if str(error) == "reward" else "invalid_student"
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": code})
             return
         created_at = datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
         issued = None
@@ -640,20 +666,25 @@ class Handler(SimpleHTTPRequestHandler):
                 with connect() as connection:
                     connection.execute("BEGIN IMMEDIATE")
                     next_id = connection.execute(
-                        "SELECT COALESCE(MAX(id), 0) + 1 AS n FROM reward_ledger"
-                    ).fetchone()["n"]
+                        "SELECT next_id FROM reward_counter WHERE id = 1"
+                    ).fetchone()["next_id"]
                     serial = "RW-%06d" % next_id
                     connection.execute(
                         """
-                        INSERT INTO reward_ledger (id, serial, student_id, created_at)
-                        VALUES (?, ?, ?, ?)
+                        INSERT INTO reward_ledger (id, serial, student_id, reward, created_at)
+                        VALUES (?, ?, ?, ?, ?)
                         """,
-                        (next_id, serial, student_id, created_at),
+                        (next_id, serial, student_id, reward, created_at),
+                    )
+                    connection.execute(
+                        "UPDATE reward_counter SET next_id = ? WHERE id = 1",
+                        (next_id + 1,),
                     )
                     issued = {
                         "id": next_id,
                         "serial": serial,
                         "student_id": student_id,
+                        "reward": reward,
                         "created_at": created_at,
                     }
                 break
@@ -666,6 +697,73 @@ class Handler(SimpleHTTPRequestHandler):
             entries = self.reward_rows(connection)
         self.send_json(HTTPStatus.CREATED, {"issued": issued, "entries": entries, "count": len(entries)})
 
+    def parse_reward_fields(self, data):
+        student_id = str(data["student_id"]).strip()
+        if not STUDENT_ID.match(student_id):
+            raise ValueError("student_id")
+        reward = str(data.get("reward") or "").strip()
+        if not reward or len(reward) > 80:
+            raise ValueError("reward")
+        return student_id, reward
+
+    def put_reward(self, record_id, data):
+        try:
+            student_id, reward = self.parse_reward_fields(data)
+        except (KeyError, TypeError, ValueError) as error:
+            code = "invalid_reward" if str(error) == "reward" else "invalid_student"
+            self.send_json(HTTPStatus.BAD_REQUEST, {"error": code})
+            return
+        with connect() as connection:
+            row = connection.execute(
+                "SELECT id, serial, created_at FROM reward_ledger WHERE id = ?",
+                (record_id,),
+            ).fetchone()
+            if not row:
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
+                return
+            connection.execute(
+                "UPDATE reward_ledger SET student_id = ?, reward = ? WHERE id = ?",
+                (student_id, reward, record_id),
+            )
+            entries = self.reward_rows(connection)
+        self.send_json(
+            HTTPStatus.OK,
+            {
+                "updated": {
+                    "id": record_id,
+                    "serial": row["serial"],
+                    "student_id": student_id,
+                    "reward": reward,
+                    "created_at": row["created_at"],
+                },
+                "entries": entries,
+                "count": len(entries),
+            },
+        )
+
+    def delete_reward(self, record_id):
+        with connect() as connection:
+            row = connection.execute(
+                "SELECT id, serial, student_id FROM reward_ledger WHERE id = ?",
+                (record_id,),
+            ).fetchone()
+            if not row:
+                self.send_json(HTTPStatus.NOT_FOUND, {"error": "not_found"})
+                return
+            connection.execute("DELETE FROM reward_ledger WHERE id = ?", (record_id,))
+            entries = self.reward_rows(connection)
+        self.send_json(
+            HTTPStatus.OK,
+            {
+                "deleted": 1,
+                "id": record_id,
+                "serial": row["serial"],
+                "student_id": row["student_id"],
+                "entries": entries,
+                "count": len(entries),
+            },
+        )
+
     def handle_api_get(self, path):
         query = parse_qs(urlparse(self.path).query)
         if path == "/api/dashboard":
@@ -673,9 +771,6 @@ class Handler(SimpleHTTPRequestHandler):
             return
         if path == "/api/rewards":
             self.handle_rewards_get(query)
-            return
-        if path.startswith("/api/rhythm/"):
-            self.handle_rhythm_get(path, query)
             return
         if path == "/api/records":
             student_id = (query.get("student") or [""])[0].strip()
