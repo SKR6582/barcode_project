@@ -267,7 +267,7 @@
 
   .cal-cols {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 8px;
   }
   .cal-col {
@@ -435,7 +435,7 @@
   <section class="status-panel liquid-glass" aria-label="연결 상태">
     <h2 class="panel-title">연결 상태</h2>
     <p id="status">카메라 여는 중</p>
-    <p id="hint">위치 카메라는 네 점으로 칸을 나눕니다. 왼쪽부터 1, 2, 3이고, 오른쪽 끝 칸은 지우기입니다. 기준 캠으로 지정한 위쪽 카메라의 칸 판정을 우선 사용합니다. 눌림 감지로 고른 카메라는 같은 네 점이 눌림판이 됩니다.</p>
+    <p id="hint">위치 카메라는 네 점으로 영역을 잡고, 그 안을 왼쪽부터 1, 2, 3 세 칸으로 나눕니다. 기준 캠으로 지정한 위쪽 카메라의 칸 판정을 우선 사용합니다. 눌림 감지로 고른 카메라는 같은 네 점이 눌림판이 됩니다.</p>
     <p id="hand-status">손 인식 불러오는 중</p>
   </section>
 
@@ -510,7 +510,7 @@
     <div class="cal-cols" id="cal-cols"></div>
   </section>
   <div class="grid" id="grid"></div>
-  <script src="/shared/engine.js?v=35"></script>
+  <script src="/shared/engine.js?v=36"></script>
   <script>
     localStorage.removeItem("press-examples");
 
@@ -570,7 +570,7 @@
       calEls.markPress.style.left = meterPct(cal.pressDepth);
 
       calEls.cols.replaceChildren();
-      for (let index = 0; index < 4; index += 1) {
+      for (let index = 0; index < 3; index += 1) {
         const column = index + 1;
         const card = document.createElement("div");
         const header = document.createElement("header");

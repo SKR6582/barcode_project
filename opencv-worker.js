@@ -13,7 +13,7 @@ function transformPoint(matrix, x, y) {
 function columnFrom(matrix, x, y) {
   const point = transformPoint(matrix, x, y);
   if (point.x < -0.001 || point.y < -0.001 || point.x > 1.001 || point.y > 1.001) return 0;
-  const index = Math.min(3, Math.max(0, Math.floor(point.x * 4 + 1e-4)));
+  const index = Math.min(2, Math.max(0, Math.floor(point.x * 3 + 1e-4)));
   return index + 1;
 }
 
@@ -35,9 +35,9 @@ function buildMapper(id, points) {
   source.delete();
   dest.delete();
   const columns = [];
-  for (let index = 0; index < 4; index += 1) {
-    const start = index / 4;
-    const end = (index + 1) / 4;
+  for (let index = 0; index < 3; index += 1) {
+    const start = index / 3;
+    const end = (index + 1) / 3;
     columns.push({
       corners: [
         transformPoint(backward, start, 0),

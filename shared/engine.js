@@ -139,7 +139,7 @@ function voteAimSummary(now) {
   aimReports.forEach((report, deviceId) => {
     if (deviceId === pressCameraId) return;
     if (now - report.t > AIM_WINDOW_MS) return;
-    if (report.column < 1 || report.column > 4) return;
+    if (report.column < 1 || report.column > 3) return;
     const weight = (primaryCameraId && deviceId === primaryCameraId) ? 2 : 1;
     scores[report.column] += weight;
     if (report.t > latest[report.column]) latest[report.column] = report.t;
@@ -148,7 +148,7 @@ function voteAimSummary(now) {
   });
   let best = 0;
   let bestScore = 0;
-  for (let column = 1; column <= 4; column += 1) {
+  for (let column = 1; column <= 3; column += 1) {
     if (scores[column] > bestScore) {
       best = column;
       bestScore = scores[column];
@@ -282,7 +282,7 @@ function drawSkeleton(canvas, landmarks) {
 }
 
 function keyName(column) {
-  return column === 4 ? "지우기" : column + "번";
+  return column + "번";
 }
 
 function loadDisabledCameras() {
@@ -312,13 +312,7 @@ function emitTestInput(column) {
   const log = $("input-log");
   const last = $("input-last");
   const digit = $("input-digit");
-  if (column === 4) {
-    log.textContent = log.textContent.slice(0, -1);
-    const shown = log.textContent.slice(-1);
-    last.textContent = shown ? "지우기" : "입력 대기";
-    digit.textContent = shown;
-    return;
-  }
+  if (column !== 1 && column !== 2 && column !== 3) return;
   log.textContent += String(column);
   last.textContent = "입력 " + column;
   digit.textContent = String(column);
@@ -548,9 +542,9 @@ function columnsFromPoints(points) {
   const coeff = homography(unit, points);
   if (!coeff) return null;
   const columns = [];
-  for (let index = 0; index < 4; index += 1) {
-    const start = index / 4;
-    const end = (index + 1) / 4;
+  for (let index = 0; index < 3; index += 1) {
+    const start = index / 3;
+    const end = (index + 1) / 3;
     const map = (u, v) => applyHomography(coeff, u, v);
     columns.push({
       corners: [map(start, 0), map(end, 0), map(end, 1), map(start, 1)],
@@ -635,7 +629,7 @@ function drawPointOverlay(canvas, points, regions, activeColumn) {
       context.strokeStyle = columnColor(index + 1, 1);
       context.lineWidth = Math.max(2, canvas.width / 300);
       context.stroke();
-      const label = index === 3 ? "지우기" : String(index + 1);
+      const label = String(index + 1);
       context.lineWidth = Math.max(3, canvas.width / 200);
       context.strokeStyle = "rgba(0,0,0,0.75)";
       context.strokeText(label, scaleX(region.label.x), scaleY(region.label.y));
@@ -959,7 +953,7 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
         const prevFresh = pressPrev && (now - pressPrevAt <= 350);
         const dy = prevFresh ? tip.y - pressPrev.y : 0;
         const column = voteAim(now) || aimedColumn;
-        const colOffset = column >= 1 && column <= 4 ? (pressCal.columnOffsets[column - 1] || 0) : 0;
+        const colOffset = column >= 1 && column <= 3 ? (pressCal.columnOffsets[column - 1] || 0) : 0;
         const effPress = pressCal.pressDepth + colOffset;
         const effRelease = pressCal.releaseDepth + colOffset;
         const dropping = pressCal.minDrop <= 0 ? true : (dy >= pressCal.minDrop && dy < 0.45);

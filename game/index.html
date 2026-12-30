@@ -689,7 +689,6 @@
         <div class="lane" data-column="1"><b>1</b><span>첫째 칸</span></div>
         <div class="lane" data-column="2"><b>2</b><span>둘째 칸</span></div>
         <div class="lane" data-column="3"><b>3</b><span>셋째 칸</span></div>
-        <div class="lane" data-column="4"><b>지우기</b><span>넷째 칸</span></div>
       </section>
     </main>
 
@@ -750,7 +749,7 @@
       <p id="r-save"></p>
       <button id="r-retry" type="button" hidden>저장 다시 시도</button>
       <button id="g-home" class="primary" type="button">처음으로 가기</button>
-      <p class="keys">Enter, Space 또는 지우기 칸을 누르면 처음으로 돌아갑니다.</p>
+      <p class="keys">Enter 또는 Space를 누르면 처음으로 돌아갑니다.</p>
     </div>
   </div>
 
@@ -762,8 +761,8 @@
   </details>
   <div class="cam-store" aria-hidden="true"><div class="grid" id="grid"></div></div>
 
-  <script src="/game/core.js?v=32"></script>
-  <script src="/shared/engine.js?v=35"></script>
+  <script src="/game/core.js?v=33"></script>
+  <script src="/shared/engine.js?v=36"></script>
   <script>
     const bestKey = "typing-game-best";
     const pitch = 100;
@@ -875,7 +874,7 @@
 
     function markNext() {
       let column = 0;
-      if (!entryOpen && state.status !== "done") column = state.wrong ? 4 : Number(state.problem[state.pos]);
+      if (!entryOpen && state.status !== "done") column = Number(state.problem[state.pos]);
       if (column === nextColumn) return;
       nextColumn = column;
       els.lanes.forEach((lane) => lane.classList.toggle("next", Number(lane.dataset.column) === column));
@@ -908,7 +907,7 @@
       else if (state.status === "idle") {
         const who = studentId ? "참가자 " + studentId + " 준비됨 — " : "";
         els.message.textContent = who + "1, 2, 3 중 하나를 누르면 10초가 시작됩니다.";
-      } else if (state.status === "running" && state.wrong) els.message.textContent = "틀린 숫자 " + state.wrong + ". 지우기 칸을 누르면 이어서 칠 수 있습니다.";
+      } else if (state.status === "running" && state.wrong) els.message.textContent = "틀린 숫자 " + state.wrong + ". 같은 자리에서 맞는 숫자를 누르면 이어집니다.";
       else els.message.textContent = "";
     }
 
@@ -978,10 +977,7 @@
     function gameInput(column) {
       const now = performance.now();
       if (entryOpen || now < readyAt || !studentId) return true;
-      if (state.status === "done") {
-        if (column === 4 && now - doneAt > 1000) goHome();
-        return true;
-      }
+      if (state.status === "done") return true;
       const beforePos = state.pos;
       const beforeMistakes = state.mistakes;
       const changed = TypingGame.applyInput(state, column, now);
@@ -1025,7 +1021,7 @@
         }
         return;
       }
-      const column = event.key === "Backspace" ? 4 : { "1": 1, "2": 2, "3": 3 }[event.key];
+      const column = { "1": 1, "2": 2, "3": 3 }[event.key];
       if (!column) return;
       event.preventDefault();
       gameInput(column);

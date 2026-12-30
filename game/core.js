@@ -50,22 +50,15 @@ const TypingGame = (function () {
   function applyInput(state, column, now) {
     if (state.status === "done") return false;
     if (expire(state, now)) return false;
-    if (column === 4) {
-      if (state.status !== "running") return false;
-      if (state.wrong) state.wrong = "";
-      else if (state.pos > 0) state.pos -= 1;
-      else return false;
-      return true;
-    }
     if (column !== 1 && column !== 2 && column !== 3) return false;
     if (state.status === "idle") {
       state.status = "running";
       state.startedAt = now;
     }
-    if (state.wrong) return false;
     const digit = String(column);
     if (state.problem[state.pos] === digit) {
       state.pos += 1;
+      state.wrong = "";
       if (state.pos >= state.problem.length) {
         state.problem += makeProblem(state.chunk, state.rng, state.problem);
       }
