@@ -148,6 +148,19 @@
   button.primary:hover { filter: brightness(1.05); }
 
   #clear-input { margin: 0 0 16px; }
+  .press-detect-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 10px;
+  }
+  .press-detect-row p {
+    margin: 0;
+    color: var(--ink-3);
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
   #retry,
   #toggle-builtin { margin: 0 12px 12px 0; display: inline-block; }
 
@@ -437,6 +450,10 @@
     <p id="status">카메라 여는 중</p>
     <p id="hint">위치 카메라는 네 점으로 영역을 잡고, 그 안을 왼쪽부터 1, 2, 3 세 칸으로 나눕니다. 기준 캠으로 지정한 위쪽 카메라의 칸 판정을 우선 사용합니다. 눌림 감지로 고른 카메라는 같은 네 점이 눌림판이 됩니다.</p>
     <p id="hand-status">손 인식 불러오는 중</p>
+    <div class="press-detect-row">
+      <button type="button" id="press-detect-toggle" aria-pressed="true">눌림 감지 켜짐</button>
+      <p id="press-detect-note">켜짐이면 손가락을 내려야 입력됩니다. 꺼짐이면 칸에 잠시 머물면 입력되고, 너무 빠른 이동은 입력되지 않습니다.</p>
+    </div>
   </section>
 
   <section class="input-panel liquid-glass-card" aria-label="입력 확인">
@@ -510,7 +527,7 @@
     <div class="cal-cols" id="cal-cols"></div>
   </section>
   <div class="grid" id="grid"></div>
-  <script src="/shared/engine.js?v=36"></script>
+  <script src="/shared/engine.js?v=37"></script>
   <script>
     localStorage.removeItem("press-examples");
 
@@ -737,6 +754,22 @@
     });
 
     renderCalControls();
+
+    const pressDetectToggle = document.getElementById("press-detect-toggle");
+    const pressDetectNote = document.getElementById("press-detect-note");
+    function renderPressDetectToggle() {
+      const on = isPressDetectEnabled();
+      pressDetectToggle.setAttribute("aria-pressed", String(on));
+      pressDetectToggle.textContent = on ? "눌림 감지 켜짐" : "눌림 감지 꺼짐";
+      pressDetectNote.textContent = on
+        ? "켜짐이면 손가락을 내려야 입력됩니다. 꺼짐이면 칸에 잠시 머물면 입력되고, 너무 빠른 이동은 입력되지 않습니다."
+        : "꺼짐입니다. 손가락이 칸에 잠시 머물면 입력됩니다. 너무 빠른 이동은 입력되지 않습니다.";
+    }
+    pressDetectToggle.addEventListener("click", () => {
+      setPressDetectEnabled(!isPressDetectEnabled());
+      renderPressDetectToggle();
+    });
+    renderPressDetectToggle();
 
     document.getElementById("clear-input").addEventListener("click", () => {
       document.getElementById("input-log").textContent = "";

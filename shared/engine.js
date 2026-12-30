@@ -24,14 +24,28 @@ const primaryKey = "primary-camera";
 const pressCalKey = "press-calibration";
 const disabledKey = "disabled-cameras";
 const includeBuiltinKey = "include-builtin-cameras";
+const pressDetectKey = "press-detect-enabled";
 let pressCameraId = localStorage.getItem(pressKey) || "";
 let primaryCameraId = localStorage.getItem(primaryKey) || "";
+let pressDetectEnabled = localStorage.getItem(pressDetectKey) !== "0";
 let aimedColumn = 0;
 let aimStamp = 0;
 const pressWatchers = [];
 const primaryWatchers = [];
 const aimWatchers = [];
 const calWatchers = [];
+const pressDetectWatchers = [];
+const HOVER_DWELL_MS = 160;
+const HOVER_MAX_SPEED = 2.4;
+const hover = {
+  column: 0,
+  since: 0,
+  fired: 0,
+  lastX: null,
+  lastY: null,
+  lastAt: 0,
+  lastInputAt: 0
+};
 const PRESS_CAL_DEFAULTS = {
   pressDepth: 0.12,
   releaseDepth: 0.02,
@@ -137,7 +151,7 @@ function voteAimSummary(now) {
   let activeCameras = 0;
   let totalWeight = 0;
   aimReports.forEach((report, deviceId) => {
-    if (deviceId === pressCameraId) return;
+    if (pressDetectEnabled && deviceId === pressCameraId) return;
     if (now - report.t > AIM_WINDOW_MS) return;
     if (report.column < 1 || report.column > 3) return;
     const weight = (primaryCameraId && deviceId === primaryCameraId) ? 2 : 1;
@@ -168,9 +182,80 @@ function noteAim(deviceId, column) {
   const now = performance.now();
   aimReports.set(deviceId, { column: column, t: now });
   const voted = voteAim(now);
-  if (!voted) return;
+  if (!voted) {
+    if (!pressDetectEnabled) resetHover(false);
+    return;
+  }
   aimStamp = now;
   setAim(voted);
+}
+
+function resetHover(clearFired) {
+  hover.column = 0;
+  hover.since = 0;
+  hover.lastX = null;
+  hover.lastY = null;
+  hover.lastAt = 0;
+  if (clearFired) hover.fired = 0;
+}
+
+function hoverDriverId() {
+  const now = performance.now();
+  const overhead = handSlots.filter((item) => !pressDetectEnabled || !item.isPress());
+  const live = overhead.filter((item) => item.sawHand && now - item.sawAt < AIM_WINDOW_MS);
+  if (primaryCameraId) {
+    const primary = live.find((item) => item.isPrimary());
+    if (primary) return primary.id;
+  }
+  if (!live.length) return "";
+  return live.reduce((best, item) => item.sawAt > best.sawAt ? item : best).id;
+}
+
+function noteHoverAim(deviceId, column, tip, now) {
+  if (pressDetectEnabled) return;
+  if (!column || !tip) {
+    resetHover(true);
+    return;
+  }
+  const driver = hoverDriverId();
+  if (driver && deviceId !== driver) return;
+  let speed = 0;
+  if (hover.lastX !== null && hover.lastAt) {
+    const dt = Math.max(0.001, (now - hover.lastAt) / 1000);
+    speed = Math.hypot(tip.x - hover.lastX, tip.y - hover.lastY) / dt;
+  }
+  hover.lastX = tip.x;
+  hover.lastY = tip.y;
+  hover.lastAt = now;
+  if (speed > HOVER_MAX_SPEED) {
+    hover.column = column;
+    hover.since = now;
+    return;
+  }
+  if (column !== hover.column) {
+    hover.column = column;
+    hover.since = now;
+    if (hover.fired && hover.fired !== column) hover.fired = 0;
+    return;
+  }
+  if (now - hover.since < HOVER_DWELL_MS) return;
+  if (hover.fired === column) return;
+  const cooldown = Math.max(pressCal.cooldownMs, HOVER_DWELL_MS);
+  if (now - hover.lastInputAt < cooldown) return;
+  hover.fired = column;
+  hover.lastInputAt = now;
+  emitTestInput(column);
+}
+
+function isPressDetectEnabled() {
+  return pressDetectEnabled;
+}
+
+function setPressDetectEnabled(enabled) {
+  pressDetectEnabled = Boolean(enabled);
+  localStorage.setItem(pressDetectKey, pressDetectEnabled ? "1" : "0");
+  resetHover(true);
+  pressDetectWatchers.forEach((update) => update());
 }
 
 function reportAim(column) {
@@ -196,7 +281,7 @@ function pumpAim() {
   const grid = $("grid");
   const inStore = Boolean(grid && grid.closest && grid.closest(".cam-store"));
   const ready = handSlots.filter((item) => {
-    if (item.isPress()) return false;
+    if (pressDetectEnabled && item.isPress()) return false;
     if (inStore && !item.info().ready) return false;
     return now - item.last > 40 && item.frameGen !== item.sentGen;
   });
@@ -220,6 +305,7 @@ function pumpAim() {
 setInterval(() => {
   if (!aimedColumn || performance.now() - aimStamp < 2500) return;
   aimedColumn = 0;
+  if (!pressDetectEnabled) resetHover(true);
   aimWatchers.forEach((update) => update());
 }, 200);
 
@@ -229,10 +315,13 @@ function explainInput() {
   const element = $("input-why");
   const now = performance.now();
   const parts = [];
-  const overhead = handSlots.filter((item) => !item.isPress());
+  const overhead = handSlots.filter((item) => !pressDetectEnabled || !item.isPress());
   const pressSlot = handSlots.find((item) => item.isPress());
   parts.push("카메라 " + handSlots.length + "대");
-  if (!pressSlot) {
+  parts.push(pressDetectEnabled ? "눌림 감지 켜짐" : "눌림 감지 꺼짐");
+  if (!pressDetectEnabled) {
+    parts.push("칸 유지 " + HOVER_DWELL_MS + "ms 후 입력");
+  } else if (!pressSlot) {
     parts.push("눌림 감지 카메라 없음");
   } else {
     parts.push("눌림판 " + pressSlot.info().plate + "/4");
@@ -926,7 +1015,7 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
   function applyFinger(landmarks) {
     if (!running) return;
     handLandmarks = landmarks;
-    if (pressCameraId === deviceId) {
+    if (pressDetectEnabled && pressCameraId === deviceId) {
       const now = performance.now();
       diag.pressAt = now;
       pressLive.hasCamera = true;
@@ -960,7 +1049,9 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
         const cooled = (now - lastPressAt) >= pressCal.cooldownMs;
         pressSeen = now;
         diag.press = (inRange ? "판 안" : "판 밖") + ", 깊이 " + depth.toFixed(2) + " (기준 " + effPress.toFixed(2) + "), 하강 " + dy.toFixed(3) + (pressDown ? ", 눌림 유지" : "");
-        if (!pressDown && inRange && depth >= effPress && dropping && cooled) {
+        if (!pressDetectEnabled) {
+          pressDown = false;
+        } else if (!pressDown && inRange && depth >= effPress && dropping && cooled) {
           pressDown = true;
           lastPressAt = now;
           if (column) {
@@ -989,24 +1080,33 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
       updateReadout();
       return;
     }
-    if (!landmarks || points.length !== 4 || !regions) {
+    const aimRegions = (!pressDetectEnabled && pressCameraId === deviceId && platePoints.length === 4)
+      ? columnsFromPoints(platePoints)
+      : regions;
+    const aimReady = (!pressDetectEnabled && pressCameraId === deviceId)
+      ? platePoints.length === 4 && Boolean(aimRegions)
+      : points.length === 4 && Boolean(regions);
+    if (!landmarks || !aimReady) {
       activeColumn = 0;
       handSlot.sawHand = false;
       noteAim(deviceId, 0);
+      noteHoverAim(deviceId, 0, null, performance.now());
       placeOverlay();
       updateReadout();
       return;
     }
     const tip = landmarks[8];
-    activeColumn = columnInRegions(regions, tip.x, tip.y);
+    activeColumn = columnInRegions(aimRegions, tip.x, tip.y);
     handSlot.sawHand = activeColumn > 0;
     if (activeColumn) handSlot.sawAt = performance.now();
     noteAim(deviceId, activeColumn);
+    noteHoverAim(deviceId, voteAim(performance.now()) || activeColumn, tip, performance.now());
     placeOverlay();
     updateReadout();
   }
 
   const handSlot = {
+    id: deviceId,
     last: 0,
     frameGen: 0,
     sentGen: 0,
@@ -1019,6 +1119,9 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
       return primaryCameraId === deviceId;
     },
     info() {
+      if (!pressDetectEnabled && pressCameraId === deviceId) {
+        return { plate: platePoints.length, ready: platePoints.length === 4 };
+      }
       return { plate: platePoints.length, ready: points.length === 4 && Boolean(regions) };
     },
     capture(worker, targetWidth) {
@@ -1032,7 +1135,7 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
         sample.height = targetHeight;
       }
       sample.getContext("2d").drawImage(preview, 0, 0, targetWidth, targetHeight);
-      const pressShot = handSlot.isPress();
+      const pressShot = pressDetectEnabled && handSlot.isPress();
       createImageBitmap(sample).then((bitmap) => {
         handHandlers.set(deviceId, applyFinger);
         worker.postMessage({
@@ -1065,13 +1168,13 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
       laidHeight = preview.height;
       placeOverlay(true);
     }
-    if (pressCameraId === deviceId) pumpPress();
+    if (pressDetectEnabled && pressCameraId === deviceId) pumpPress();
     else pumpAim();
   }
 
   overlay.addEventListener("pointerdown", (event) => {
     const current = pointerRatio(event);
-    if (pressCameraId === deviceId) {
+    if (pressDetectEnabled && pressCameraId === deviceId) {
       if (platePoints.length >= 4) return;
       platePoints.push(current);
       savePlate(deviceId, platePoints);
@@ -1079,25 +1182,44 @@ function attachOrientation(figure, stream, deviceId, registerStop) {
       updateReadout();
       return;
     }
-    if (points.length < 4) {
-      points.push(current);
-      savePoints(deviceId, points);
-      rebuildMapper();
+    const clickRegions = (!pressDetectEnabled && pressCameraId === deviceId && platePoints.length === 4)
+      ? columnsFromPoints(platePoints)
+      : regions;
+    const clickReady = (!pressDetectEnabled && pressCameraId === deviceId)
+      ? platePoints.length === 4 && Boolean(clickRegions)
+      : points.length === 4 && Boolean(regions);
+    if (!clickReady) {
+      if (pressCameraId === deviceId) {
+        if (platePoints.length >= 4) return;
+        platePoints.push(current);
+        savePlate(deviceId, platePoints);
+      } else if (points.length < 4) {
+        points.push(current);
+        savePoints(deviceId, points);
+        rebuildMapper();
+      }
       placeOverlay(true);
       updateReadout();
       return;
     }
-    const column = columnInRegions(regions, current.x, current.y);
+    const column = columnInRegions(clickRegions, current.x, current.y);
     if (!column) return;
     activeColumn = column;
     reportAim(column);
+    if (!pressDetectEnabled) emitTestInput(column);
     placeOverlay();
     updateReadout();
   });
   overlay.addEventListener("pointermove", (event) => {
-    if (pressCameraId === deviceId || points.length !== 4 || !regions) return;
+    const moveRegions = (!pressDetectEnabled && pressCameraId === deviceId && platePoints.length === 4)
+      ? columnsFromPoints(platePoints)
+      : regions;
+    const moveReady = (!pressDetectEnabled && pressCameraId === deviceId)
+      ? platePoints.length === 4 && Boolean(moveRegions)
+      : !(pressCameraId === deviceId) && points.length === 4 && Boolean(regions);
+    if (!moveReady) return;
     const current = pointerRatio(event);
-    activeColumn = columnInRegions(regions, current.x, current.y);
+    activeColumn = columnInRegions(moveRegions, current.x, current.y);
     reportAim(activeColumn);
     placeOverlay();
     updateReadout();
@@ -1317,6 +1439,7 @@ async function main() {
   primaryWatchers.length = 0;
   aimWatchers.length = 0;
   calWatchers.length = 0;
+  pressDetectWatchers.length = 0;
 
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
     status.textContent = "이 브라우저는 카메라 접근을 지원하지 않습니다.";

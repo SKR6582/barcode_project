@@ -394,6 +394,73 @@
     font-size: 12px;
   }
 
+  .height-live {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 10px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+  }
+  .height-live span {
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    background-color: rgba(255, 255, 255, 0.58);
+    padding: 4px 9px;
+  }
+  .height-live strong { color: var(--ink); font-weight: 700; }
+  .cal-meter {
+    position: relative;
+    height: 26px;
+    margin-bottom: 8px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.9);
+    background: rgba(15, 23, 42, 0.06);
+    box-shadow: inset 0 1px 3px rgba(15, 23, 42, 0.08);
+    overflow: hidden;
+  }
+  .cal-meter .zone { position: absolute; top: 0; bottom: 0; background: rgba(179, 35, 29, 0.12); }
+  .cal-meter .mark { position: absolute; top: 0; bottom: 0; width: 2px; border-radius: 2px; }
+  .cal-meter .mark.release { background: #0b7a53; }
+  .cal-meter .mark.press { background: var(--err); }
+  .cal-meter .finger {
+    position: absolute;
+    top: 4px;
+    bottom: 4px;
+    width: 8px;
+    margin-left: -4px;
+    border-radius: 999px;
+    background: #0b7a53;
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.7);
+  }
+  .cal-meter .finger.down { background: var(--err); }
+  .height-legend {
+    display: flex;
+    gap: 12px;
+    margin: 0;
+    color: var(--ink-3);
+    font-size: 11.5px;
+    font-weight: 600;
+  }
+  #press-detect-note {
+    margin: 8px 0 0;
+    color: var(--ink-3);
+    font-size: 12px;
+    line-height: 1.45;
+  }
+  .height-legend span::before {
+    content: "";
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 5px;
+    border-radius: 2px;
+    vertical-align: 0;
+  }
+  .height-legend .rel::before { background: #0b7a53; }
+  .height-legend .prs::before { background: var(--err); }
+
   .list {
     margin: 0;
     padding: 0;
@@ -709,6 +776,24 @@
         </div>
       </section>
 
+      <section class="card liquid-glass-card" id="height-card">
+        <h2>손 높이</h2>
+        <div class="height-live">
+          <span>현재 높이: <strong id="height-depth">-</strong></span>
+          <span>눌림 기준: <strong id="height-press">0.12</strong></span>
+          <span>상태: <strong id="height-state">눌림 카메라 없음</strong></span>
+        </div>
+        <div class="cal-meter" id="height-meter" aria-label="손 높이와 눌림 기준 게이지">
+          <div class="zone" id="height-zone"></div>
+          <div class="mark release" id="height-mark-release" title="뗌 기준선"></div>
+          <div class="mark press" id="height-mark-press" title="눌림 기준선"></div>
+          <div class="finger" id="height-finger" hidden></div>
+        </div>
+        <p class="height-legend"><span class="rel">뗌 기준</span><span class="prs">눌림 기준</span></p>
+        <button type="button" class="full-btn" id="press-detect-toggle" aria-pressed="true">눌림 감지 켜짐</button>
+        <p id="press-detect-note">켜짐이면 손가락을 내려야 입력됩니다.</p>
+      </section>
+
       <section class="card liquid-glass-card">
         <h2>내 기록</h2>
         <p id="mine-summary">학번을 입력하면 기록이 보입니다.</p>
@@ -762,7 +847,7 @@
   <div class="cam-store" aria-hidden="true"><div class="grid" id="grid"></div></div>
 
   <script src="/game/core.js?v=33"></script>
-  <script src="/shared/engine.js?v=36"></script>
+  <script src="/shared/engine.js?v=37"></script>
   <script>
     const bestKey = "typing-game-best";
     const pitch = 100;
@@ -800,6 +885,15 @@
       viewSelect: document.getElementById("view-select"),
       viewCanvas: document.getElementById("view-canvas"),
       viewEmpty: document.getElementById("view-empty"),
+      heightDepth: document.getElementById("height-depth"),
+      heightPress: document.getElementById("height-press"),
+      heightState: document.getElementById("height-state"),
+      heightZone: document.getElementById("height-zone"),
+      heightMarkRelease: document.getElementById("height-mark-release"),
+      heightMarkPress: document.getElementById("height-mark-press"),
+      heightFinger: document.getElementById("height-finger"),
+      pressDetectToggle: document.getElementById("press-detect-toggle"),
+      pressDetectNote: document.getElementById("press-detect-note"),
       mineSummary: document.getElementById("mine-summary"),
       myRecords: document.getElementById("my-records"),
       board: document.getElementById("leaderboard"),
@@ -858,7 +952,7 @@
           tile.dataset.state = name;
           tile.className = "tile " + name;
         }
-        const text = name === "bad" ? state.wrong : state.problem[index];
+        const text = state.problem[index];
         if (tile.textContent !== text) tile.textContent = text;
       }
       const curTile = tiles[state.pos];
@@ -1229,6 +1323,7 @@
     });
 
     function overheadViews() {
+      if (!isPressDetectEnabled()) return cameraViews.slice();
       return cameraViews.filter((entry) => !entry.isPress());
     }
 
@@ -1260,7 +1355,124 @@
       els.viewSelect.value = chosenViewId();
     }
 
-    window.onCameraList = rebuildCameraOptions;
+    const METER_MIN = -0.3;
+    const METER_MAX = 1.2;
+    let lastPressInfo = null;
+
+    function meterPct(value) {
+      const ratio = (value - METER_MIN) / (METER_MAX - METER_MIN);
+      return Math.max(0, Math.min(100, ratio * 100)) + "%";
+    }
+
+    function renderHeightMarks(pressDepth, releaseDepth) {
+      const pressPos = Math.max(0, Math.min(100, ((pressDepth - METER_MIN) / (METER_MAX - METER_MIN)) * 100));
+      els.heightZone.style.left = pressPos + "%";
+      els.heightZone.style.width = (100 - pressPos) + "%";
+      els.heightMarkRelease.style.left = meterPct(releaseDepth);
+      els.heightMarkPress.style.left = meterPct(pressDepth);
+      els.heightPress.textContent = pressDepth.toFixed(2);
+    }
+
+    function cameraStatusText() {
+      const status = document.getElementById("status");
+      return status ? status.textContent : "";
+    }
+
+    function camerasUnavailable() {
+      return /카메라 접근 실패|연결된 카메라가 없습니다|카메라 접근을 지원하지|외장 카메라가 없습니다/.test(cameraStatusText());
+    }
+
+    function renderHeightIdle() {
+      const cal = getPressCalibration();
+      renderHeightMarks(cal.pressDepth, cal.releaseDepth);
+      els.heightDepth.textContent = "-";
+      els.heightFinger.hidden = true;
+      if (camerasUnavailable()) {
+        els.heightState.textContent = "카메라 없음";
+        return;
+      }
+      if (!isPressDetectEnabled()) {
+        els.heightState.textContent = "눌림 감지 꺼짐";
+        return;
+      }
+      if (!pressCameraId) {
+        els.heightState.textContent = "눌림 카메라 없음";
+        return;
+      }
+      els.heightState.textContent = "손 없음";
+    }
+
+    function renderHeight(info) {
+      lastPressInfo = info;
+      const cal = getPressCalibration();
+      const pressDepth = Number.isFinite(info.effectivePress) ? info.effectivePress : cal.pressDepth;
+      const releaseDepth = Number.isFinite(info.effectiveRelease) ? info.effectiveRelease : cal.releaseDepth;
+      renderHeightMarks(pressDepth, releaseDepth);
+      if (!isPressDetectEnabled()) {
+        els.heightDepth.textContent = info.hasHand && info.depth !== null ? info.depth.toFixed(2) : "-";
+        els.heightState.textContent = "눌림 감지 꺼짐";
+        els.heightFinger.hidden = !(info.hasHand && info.depth !== null);
+        if (!els.heightFinger.hidden) {
+          els.heightFinger.style.left = meterPct(info.depth);
+          els.heightFinger.classList.remove("down");
+        }
+        return;
+      }
+      if (!info.hasCamera) {
+        els.heightDepth.textContent = "-";
+        els.heightState.textContent = camerasUnavailable() ? "카메라 없음" : "눌림 카메라 없음";
+        els.heightFinger.hidden = true;
+        return;
+      }
+      if (!info.plateReady) {
+        els.heightDepth.textContent = "-";
+        els.heightState.textContent = "눌림판 4점 필요";
+        els.heightFinger.hidden = true;
+        return;
+      }
+      if (!info.hasHand || info.depth === null) {
+        els.heightDepth.textContent = "-";
+        els.heightState.textContent = "손 없음";
+        els.heightFinger.hidden = true;
+        return;
+      }
+      els.heightDepth.textContent = info.depth.toFixed(2);
+      els.heightState.textContent = info.down ? "눌림" : (info.inRange ? "공중" : "판 밖");
+      els.heightFinger.hidden = false;
+      els.heightFinger.style.left = meterPct(info.depth);
+      els.heightFinger.classList.toggle("down", Boolean(info.down));
+    }
+
+    window.onPressTelemetry = renderHeight;
+
+    function renderPressDetectToggle() {
+      const on = isPressDetectEnabled();
+      els.pressDetectToggle.setAttribute("aria-pressed", String(on));
+      els.pressDetectToggle.textContent = on ? "눌림 감지 켜짐" : "눌림 감지 꺼짐";
+      els.pressDetectNote.textContent = on
+        ? "켜짐이면 손가락을 내려야 입력됩니다."
+        : "꺼짐이면 칸에 잠시 머물면 입력됩니다. 너무 빠른 이동은 입력되지 않습니다.";
+      rebuildCameraOptions();
+      if (!lastPressInfo || !lastPressInfo.hasCamera) renderHeightIdle();
+      else renderHeight(lastPressInfo);
+    }
+    els.pressDetectToggle.addEventListener("click", () => {
+      setPressDetectEnabled(!isPressDetectEnabled());
+      renderPressDetectToggle();
+    });
+    renderPressDetectToggle();
+
+    window.onCameraList = function () {
+      rebuildCameraOptions();
+      if (!lastPressInfo || !lastPressInfo.hasCamera) renderHeightIdle();
+    };
+
+    const cameraStatusEl = document.getElementById("status");
+    if (cameraStatusEl) {
+      new MutationObserver(() => {
+        if (!lastPressInfo || !lastPressInfo.hasCamera) renderHeightIdle();
+      }).observe(cameraStatusEl, { childList: true, characterData: true, subtree: true });
+    }
 
     els.viewSelect.addEventListener("change", () => {
       localStorage.setItem(viewKey, els.viewSelect.value || "none");
@@ -1297,6 +1509,7 @@
     resetGame();
     applyStudent("", false);
     openEntryModal();
+    renderHeightIdle();
     startEngine();
   </script>
 </body>
